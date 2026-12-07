@@ -1,0 +1,17 @@
+* text=auto eol=lf
+
+# Golden render images are stored in Git LFS
+tests/golden/**/*.png filter=lfs diff=lfs merge=lfs -text
+crates/**/tests/golden/**/*.png filter=lfs diff=lfs merge=lfs -text
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.mp4 binary
+*.scn binary
+*.ttf binary
+*.otf binary
+
+# Generated files (collapsed in GitHub diffs)
+crates/scn-registry/data/*.json linguist-generated=true
+**/snapshots/*.snap linguist-generated=true
