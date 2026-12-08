@@ -16,15 +16,15 @@ Most UI code lives in `crates/scn-ui/src/present/` and `crates/scn-ui/src/trust/
 
 ## Decisions
 
-- **D-PRE-01 · Presenting happens in the same app, and playback needs no Python** (from D24). A present-ready deck plays entirely from embedded clips through `scn-media`. Editing still needs the runtime.
-- **D-PRE-02 · Step semantics** (from D19 and D24):
+- **D-PRE-01 · Presenting happens in the same app, and playback needs no Python**. A present-ready deck plays entirely from embedded clips through `scn-media`. Editing still needs the runtime.
+- **D-PRE-02 · Step semantics**:
   - **Next** while a clip is playing jumps to its last frame. Next while holding plays the next step.
   - A **loop** step repeats until next is pressed, then finishes its current iteration and advances (press next twice to cut immediately).
   - An **auto-next** step starts the following step as soon as it finishes.
   - **Back** plays the current step's reversed clip and lands on the end state of the previous step. Back at step 0 goes to the previous slide's **end state** without animating.
   - **Jump** (overview, typing a number + Enter) lands on the target slide's end state by default. A setting can make it land on the slide's start instead.
   - *Why:* clickers send only next and back, so a presenter must always be able to recover with a single press.
-- **D-PRE-03 · Two windows** (from D24). One is the full-screen *audience* window on the presentation display. The other is the *speaker view* window on a second display. With only one display, `S` swaps between them. Display choice is remembered for each display configuration.
+- **D-PRE-03 · Two windows**. One is the full-screen *audience* window on the presentation display. The other is the *speaker view* window on a second display. With only one display, `S` swaps between them. Display choice is remembered for each display configuration.
 - **D-PRE-04 · Clicker-compatible input map.**
 
   | Action | Keys |
@@ -37,14 +37,14 @@ Most UI code lives in `crates/scn-ui/src/present/` and `crates/scn-ui/src/trust/
   | Swap views | `S` |
   | Exit | `Esc` |
   | Pause / reset timer | `T` / `R` |
-- **D-PRE-05 · "Save for presenting" embeds final-quality clips** (from D36). It renders the whole deck at final quality (forward and reversed clips plus posters) and embeds the result into the `.scn`. The deck is present-ready when every step's current render key has an embedded clip. Any content change invalidates only the steps it affects.
-- **D-PRE-06 · VS Code-style trust** (from D46).
+- **D-PRE-05 · "Save for presenting" embeds final-quality clips**. It renders the whole deck at final quality (forward and reversed clips plus posters) and embeds the result into the `.scn`. The deck is present-ready when every step's current render key has an embedded clip. Any content change invalidates only the steps it affects.
+- **D-PRE-06 · VS Code-style trust**.
   - A deck counts as *trusted* if it was created on this machine, or if the user clicked "Trust this deck".
   - Trust is stored per deck UUID, together with the hash of the deck's **custom code** (raw code regions and ejected slides).
   - If someone else changes the custom code (the hash differs from the last version this app saved), trust is asked for again.
   - Model-generated code is always allowed to run. Only custom code needs trust.
 - **D-PRE-07 · What Restricted mode blocks.** For an untrusted deck that contains custom code: no worker jobs for that deck; the deck can't be edited, but it can be viewed and presented from embedded renders; and no AI tool call can trigger a render. A persistent banner explains why and offers "Review & trust". Hardening that applies to *every* deck lives in RUN-071: TeX without shell escape, and asset paths confined to the deck's assets.
-- **D-PRE-08 · Rehearsal is basic in v1.** Rehearse mode records time per slide and per step, and stores the most recent run in the deck's metadata. The speaker view then shows that time against the current run. AI rehearsal feedback comes after v1 (D25).
+- **D-PRE-08 · Rehearsal is basic in v1.** Rehearse mode records time per slide and per step, and stores the most recent run in the deck's metadata. The speaker view then shows that time against the current run. AI rehearsal feedback comes after v1.
 - **D-PRE-09 · Keep the display awake.** While presenting, the app prevents display sleep and screen savers: an IOPMAssertion on macOS, and the `org.freedesktop.ScreenSaver` inhibit call on Linux.
 
 ## Design

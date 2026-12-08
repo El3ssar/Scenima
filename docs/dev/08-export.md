@@ -2,24 +2,24 @@
 
 ## Summary
 
-v1 exports to exactly three formats besides the native `.scn` (D32):
+v1 exports to exactly three formats besides the native `.scn`:
 
 - **HTML**: so the deck can be opened on any computer that doesn't have Scenima.
 - **PPTX**: with each step embedded as an autoplaying clip.
 - **Keynote**: built directly through Keynote's scripting on macOS.
 
-Every exporter consumes the same **rendered deck**: final-quality forward and reversed clips, posters, loop and auto-next flags, and notes. Every exporter can run from a present-ready `.scn` without the Python runtime (D30). Code lives in `crates/scn-export/`, with a UI dialog in `scn-ui` and the `scenima export` CLI.
+Every exporter consumes the same **rendered deck**: final-quality forward and reversed clips, posters, loop and auto-next flags, and notes. Every exporter can run from a present-ready `.scn` without the Python runtime. Code lives in `crates/scn-export/`, with a UI dialog in `scn-ui` and the `scenima export` CLI.
 
 ## Decisions
 
-- **D-EXP-01 · Three formats only, plus `.scn`** (from D32). PDF, MP4, GIF and manim-slides exports are out of scope for v1.
-- **D-EXP-02 · Writers are Rust and template-based** (from D30). There's no Python in the export path, and the output is pinned with insta snapshot tests.
+- **D-EXP-01 · Three formats only, plus `.scn`**. PDF, MP4, GIF and manim-slides exports are out of scope for v1.
+- **D-EXP-02 · Writers are Rust and template-based**. There's no Python in the export path, and the output is pinned with insta snapshot tests.
 - **D-EXP-03 · Every exporter takes a shared `RenderedDeck` input.** Exporters never trigger codegen. A *prepare* step checks that the deck is present-ready and asks `scn-render` for a batch final-quality render if it isn't, which requires the runtime and trust.
 - **D-EXP-04 · HTML is built on reveal.js plus our own `scenima-player.js` plugin.** reveal.js is pinned to 6.x, vendored (MIT) and works offline. The plugin gives HTML the same step semantics as present mode (D-PRE-02): hold the last frame, finish loop iterations, auto-next, back plays the reversed clip, and jumping lands on the end state. Each step is one reveal slide (vertical stacking is not used). Templates are rendered with **minijinja**. *Why minijinja over askama:* templates are plain files we can iterate on without recompiling, and they can later be overridden for custom HTML themes. Correctness is guarded by snapshot tests rather than compile-time checks.
 - **D-EXP-05 · HTML packaging.** The default is a **folder**: `deck.html` plus `deck_assets/` containing the clips, posters, reveal.js and the player. Two options are available: a **.zip of that folder** (easiest to send), and a **single file** with data URIs, which warns when the file would exceed 50 MB. Nothing loads from a CDN.
-- **D-EXP-06 · PPTX uses one PowerPoint slide per step** (from D29). Each step's forward clip is embedded as a full-bleed video. Its first frame is the poster, and it autoplays when the slide appears through `p:timing`. Loop steps get `repeatCount="indefinite"`. Auto-next steps get a `p:transition` with `advTm` equal to the clip's duration. Notes go to notes slides. *Known limitation:* PowerPoint has no reversed playback, so going back replays the previous step from its start.
+- **D-EXP-06 · PPTX uses one PowerPoint slide per step**. Each step's forward clip is embedded as a full-bleed video. Its first frame is the poster, and it autoplays when the slide appears through `p:timing`. Loop steps get `repeatCount="indefinite"`. Auto-next steps get a `p:transition` with `advTm` equal to the clip's duration. Notes go to notes slides. *Known limitation:* PowerPoint has no reversed playback, so going back replays the previous step from its start.
 - **D-EXP-07 · We write OOXML ourselves** (zip + quick-xml, from a minimal hand-authored template). The XML structure follows what python-pptx and manim-slides produce for video: a `p:pic` with an `a:videoFile r:link` plus the `p14:media r:embed` extension, and a `p:timing` `cMediaNode`. *Why not `ppt-rs`:* we need exact control of the timing XML, and only a small subset of the format.
-- **D-EXP-08 · Keynote is built directly through Keynote scripting** (from D31). Scenima writes a JSON *spec* for the deck and runs a static JXA script (`osascript -l JavaScript build.js spec.json`). The script creates the document, adds one slide per step, inserts the clip, and sets the repetition, presenter notes and transitions (automatic transitions for auto-next). It then saves as `.key`. This needs macOS with Keynote installed; the option is hidden on Linux and disabled, with a reason, when Keynote is missing. The macOS bundle must declare `NSAppleEventsUsageDescription`.
+- **D-EXP-08 · Keynote is built directly through Keynote scripting**. Scenima writes a JSON *spec* for the deck and runs a static JXA script (`osascript -l JavaScript build.js spec.json`). The script creates the document, adds one slide per step, inserts the clip, and sets the repetition, presenter notes and transitions (automatic transitions for auto-next). It then saves as `.key`. This needs macOS with Keynote installed; the option is hidden on Linux and disabled, with a reason, when Keynote is missing. The macOS bundle must declare `NSAppleEventsUsageDescription`.
 - **D-EXP-09 · Export is available from both the UI and the CLI.** The dialog and `scenima export deck.scn --format html|pptx|keynote --out PATH [--render] [--package folder|zip|single]` share the same `ExportJob` pipeline.
 
 ## Design
@@ -126,7 +126,7 @@ The script prints `PROGRESS i/N` lines to stdout, which the runner parses. If ma
 - [ ] **EXP-001** · M0 · Spike: build a Keynote deck with JXA
   - Files: `spikes/keynote-jxa/build.js`, `spikes/keynote-jxa/README.md`, `docs/dev/08-export.md`
   - Depends: —
-  - Done when: the spike creates a 3-slide `.key` (one plain clip, one looping clip, one auto-next) with presenter notes; it records whether movies autoplay in the slideshow and which properties are scriptable; and the findings are written here, with an ADR if D-EXP-08 needs to change.
+  - Done when: the spike creates a 3-slide `.key` (one plain clip, one looping clip, one auto-next) with presenter notes; it records whether movies autoplay in the slideshow and which properties are scriptable; and the findings are folded into D-EXP-08 and the Design section, rewriting D-EXP-08 if it needs to change.
   - Linear: —
 
 ### M1

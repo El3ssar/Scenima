@@ -15,27 +15,27 @@ Crates: `scn-runtime`, `scn-render`, `scn-media`, plus the `python/scenima/worke
 
 ## Decisions
 
-- **D-RUN-01 · App-managed runtime through uv** (from D6). The app bundles a `uv` binary. On first run it installs a pinned CPython 3.12, creates a venv, and installs pinned Manim CE plus the `scenima` package from a hash-locked requirements file. Everything lives in the app's data directory, never in the user's global Python. *Why:* installing Manim is the main onboarding pain, and uv is fast, reproducible and licensed MIT/Apache.
-- **D-RUN-02 · The runtime is versioned in lockstep with the app** (from D34). `runtime.toml` pins the Python, Manim CE and `scenima` versions. Its hash is the **runtime id**. Each runtime id gets its own directory, so an upgrade installs side by side and swaps atomically.
-- **D-RUN-03 · TeX is optional** (from D6). We detect a system TeX (`latex` + `dvisvgm`). If none is found, the user can opt into a TinyTeX download with the packages Manim needs. A deck without `Tex`/`MathTex` never needs TeX.
-- **D-RUN-04 · "Use my own environment" override** (from D6). Advanced users can point to an existing interpreter. We check that its Manim version falls in our supported range, and with the user's consent we install the `scenima` package into it.
-- **D-RUN-05 · Worker pool speaking JSON-RPC 2.0 over stdio, one JSON object per line** (from D34). Workers stay alive, so Manim is imported once. The default pool size is `clamp(physical_cores - 1, 1, 4)` and can be changed in settings. stdout carries only the protocol; Python's `sys.stdout` is redirected to stderr, and stderr is captured as logs.
+- **D-RUN-01 · App-managed runtime through uv**. The app bundles a `uv` binary. On first run it installs a pinned CPython 3.12, creates a venv, and installs pinned Manim CE plus the `scenima` package from a hash-locked requirements file. Everything lives in the app's data directory, never in the user's global Python. *Why:* installing Manim is the main onboarding pain, and uv is fast, reproducible and licensed MIT/Apache.
+- **D-RUN-02 · The runtime is versioned in lockstep with the app**. `runtime.toml` pins the Python, Manim CE and `scenima` versions. Its hash is the **runtime id**. Each runtime id gets its own directory, so an upgrade installs side by side and swaps atomically.
+- **D-RUN-03 · TeX is optional**. We detect a system TeX (`latex` + `dvisvgm`). If none is found, the user can opt into a TinyTeX download with the packages Manim needs. A deck without `Tex`/`MathTex` never needs TeX.
+- **D-RUN-04 · "Use my own environment" override**. Advanced users can point to an existing interpreter. We check that its Manim version falls in our supported range, and with the user's consent we install the `scenima` package into it.
+- **D-RUN-05 · Worker pool speaking JSON-RPC 2.0 over stdio, one JSON object per line**. Workers stay alive, so Manim is imported once. The default pool size is `clamp(physical_cores - 1, 1, 4)` and can be changed in settings. stdout carries only the protocol; Python's `sys.stdout` is redirected to stderr, and stderr is captured as logs.
 - **D-RUN-06 · Cancellation is cooperative first, then a hard kill.** A hook between `play()` calls checks a cancel flag. If the worker hasn't stopped after a 2 s grace period, it is killed and restarted. *Why:* Manim can't be interrupted safely in the middle of an animation, and restarting a worker costs about 1–2 s.
-- **D-RUN-07 · Sprites are rendered by advancing to each step's end state** (from D10, the Manimble technique). The worker runs `construct()` with animations skipped. At each `pause()` boundary it maps the live top-level Mobjects to their **variable names**, which are our object IDs (D13), by reading the caller's `f_locals`. It then renders each object alone onto a transparent canvas and returns a PNG plus bounds in scene units.
+- **D-RUN-07 · Sprites are rendered by advancing to each step's end state** (the Manimble technique). The worker runs `construct()` with animations skipped. At each `pause()` boundary it maps the live top-level Mobjects to their **variable names**, which are our object IDs, by reading the caller's `f_locals`. It then renders each object alone onto a transparent canvas and returns a PNG plus bounds in scene units.
 - **D-RUN-08 · Clips are cut at `pause()` boundaries using Manim sections.** `scenima`'s `Slide.pause()` calls `next_section()`, and the worker renders with `save_sections=True`, so Manim CE produces one video per step natively. *Why:* we reuse Manim's own partial-movie caching instead of reinventing it.
-- **D-RUN-09 · The clip encoding profile is fixed** (from D29). H.264 High profile, level ≤ 4.2, `yuv420p`, even dimensions, `+faststart`, no audio track. Two quality presets: **draft** (480p30, keyframe every 10 frames for scrubbing) and **final** (the deck's resolution and fps, normal GOP). *Why:* this one profile plays in Scenima, every browser, PowerPoint and Keynote.
-- **D-RUN-10 · Each step gets a pre-rendered reversed clip** (from D24). The worker builds it after rendering with PyAV, in chunks for long clips. We never decode backwards at playback time.
+- **D-RUN-09 · The clip encoding profile is fixed**. H.264 High profile, level ≤ 4.2, `yuv420p`, even dimensions, `+faststart`, no audio track. Two quality presets: **draft** (480p30, keyframe every 10 frames for scrubbing) and **final** (the deck's resolution and fps, normal GOP). *Why:* this one profile plays in Scenima, every browser, PowerPoint and Keynote.
+- **D-RUN-10 · Each step gets a pre-rendered reversed clip**. The worker builds it after rendering with PyAV, in chunks for long clips. We never decode backwards at playback time.
 - **D-RUN-11 · Content-addressed render cache.** The key is `blake3(kind, quality, codegen output for the slide (including the carry-over predecessor's key), sorted asset hashes, theme tokens, runtime id)`. Location: `~/Library/Caches/Scenima/renders` on macOS, `$XDG_CACHE_HOME/scenima/renders` on Linux. Eviction is LRU with a 10 GB cap by default.
-- **D-RUN-12 · Priority scheduler** (from D18). Priorities, highest first:
+- **D-RUN-12 · Priority scheduler**. Priorities, highest first:
   - **P0**: sprites for the visible slide
   - **P1**: the clip for the selected step
   - **P2**: the other steps of the visible slide
   - **P3**: neighbouring slides (±2)
   - **P4**: background work for the rest of the deck
   Edits are debounced by 300 ms. A newer job with the same `(slide, kind, quality)` replaces an older one that is queued or running. Unlinked slides render in parallel; linked slides wait for their predecessor's key.
-- **D-RUN-13 · `scn-media` uses `ffmpeg-next` against our own LGPL-only FFmpeg build, shipped as a shared library inside the app bundle by default** (refines D20). We need only the native H.264 decoder and the MP4 demuxer, so a minimal LGPL build is enough, and GPL components (x264) are never linked into the app. D20 said "statically linked". Static linking of LGPL code into our Apache/MIT binary carries relinking obligations, so **the M0 spike (RUN-002) makes the final call**. If we choose static linking, we write an ADR and ship the object files needed for relinking. *Why not `ffmpeg-sidecar`?* Piping raw frames from a separate `ffmpeg` process doubles memory copies and makes exact seeking clumsy.
+- **D-RUN-13 · `scn-media` uses `ffmpeg-next` against our own LGPL-only FFmpeg build, shipped as a shared library inside the app bundle by default**. We need only the native H.264 decoder and the MP4 demuxer, so a minimal LGPL build is enough, and GPL components (x264) are never linked into the app. Static linking of LGPL code into our Apache/MIT binary carries relinking obligations, so **the M0 spike (RUN-002) makes the final call**. If it picks static linking, we rewrite this decision and ship the object files needed for relinking. *Why not `ffmpeg-sidecar`?* Piping raw frames from a separate `ffmpeg` process doubles memory copies and makes exact seeking clumsy.
 - **D-RUN-14 · Frames reach GPUI as BGRA `RenderImage`s from a ring buffer.** A decoder thread per active clip produces frames, and the player clock picks which one to show. The sequencer pre-rolls the next clip so step changes are gapless.
-- **D-RUN-15 · Golden render tests run in a separate CI job** (from D41). A small fixture set is rendered at a fixed quality and compared frame-by-frame with a tolerance. The job runs nightly and whenever runtime or render paths change. Only one fixture needs TeX.
+- **D-RUN-15 · Golden render tests run in a separate CI job**. A small fixture set is rendered at a fixed quality and compared frame-by-frame with a tolerance. The job runs nightly and whenever runtime or render paths change. Only one fixture needs TeX.
 
 ## Design
 
@@ -114,7 +114,7 @@ If a worker crashes repeatedly (5 times within 60 s), the pool is marked unhealt
 2. Execute `construct()` with `skip_animations=True`. `Slide.pause()` is wrapped so that at each boundary it calls `snapshot(step_index, caller_frame.f_locals)`.
 3. A snapshot walks `scene.mobjects`. Each mobject is matched to a local name by identity, and that name becomes its object ID. Raw code regions are matched to their region ID through a `scenima.region("id")` context manager that codegen emits. Anything still unmatched is grouped as `__anon_<n>`.
 4. Each object is rendered alone on a transparent camera at the target resolution. Its bounds come from `get_critical_point`, converted to scene units.
-5. A full frame is also rendered for the background "verify" pass (D10).
+5. A full frame is also rendered for the background "verify" pass.
 
 ### Render scheduling and cache
 
@@ -131,7 +131,7 @@ flowchart TB
   V[UI viewport/selection] -->|priority hints| Q
 ```
 
-- Linked slides (carry-over, D18): the predecessor's key is part of the successor's key, so editing slide N invalidates every slide linked after it.
+- Linked slides (carry-over): the predecessor's key is part of the successor's key, so editing slide N invalidates every slide linked after it.
 - Results are written to `<key>.tmp/` and then renamed, so a crash never leaves a half-written cache entry.
 - Present-ready (PRE) and export always need **final** quality. The editor uses **draft** quality.
 
@@ -155,7 +155,7 @@ flowchart TB
 - Do pycairo and ManimPango wheels need system cairo and pango on every supported Linux distro, or can we vendor them? Is a Flatpak runtime enough? **Blocks M1** (onboarding on Linux); answered by RUN-001.
 - Do PyAV's wheels include an H.264 *encoder* (libx264, which is GPL) on every platform? If not, we fall back to `libopenh264`. **Blocks M1**; answered by RUN-001.
 - Can we keep a draft-quality scrub that stays smooth with the short-GOP setting? Or should the editor use an intra-only or PNG-sequence proxy instead? **Blocks M4**.
-- Should FFmpeg be linked statically or as a bundled shared library (D-RUN-13)? **Blocks M1**; answered by RUN-002, with an ADR if we choose static.
+- Should FFmpeg be linked statically or as a bundled shared library (D-RUN-13)? **Blocks M1**; answered by RUN-002, and this decision is rewritten if we choose static.
 - Default cache cap and per-deck pinning (keep a deck's renders even under LRU pressure)? **Blocks M4**.
 
 ## Tasks
@@ -170,7 +170,7 @@ flowchart TB
 - [ ] **RUN-002** · M0 · Spike: decode H.264 with `ffmpeg-next` and show the frames in a GPUI window
   - Files: `spikes/ffmpeg-gpui/src/main.rs`, `spikes/ffmpeg-gpui/Cargo.toml`, `docs/dev/04-runtime-rendering.md`
   - Depends: ARC-001
-  - Done when: a 1080p60 clip plays smoothly on macOS and Linux; CPU use and frame pacing are recorded; and the static-vs-shared linking choice and the LGPL build recipe are written here (or an ADR is opened).
+  - Done when: a 1080p60 clip plays smoothly on macOS and Linux; CPU use and frame pacing are recorded; and the static-vs-shared linking choice and the LGPL build recipe are folded into D-RUN-13 and the Design section.
   - Linear: —
 
 ### M1

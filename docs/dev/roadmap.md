@@ -97,11 +97,11 @@ A milestone is **done** when all of its exit criteria hold on `main`, CI is gree
 
 ## Progress roll-up
 
-<!-- Update in each PR that ticks tasks. Format: done/total. Struck tasks are not counted. 366 active tasks as of 2026-12-07. -->
+<!-- Update in each PR that ticks tasks. Format: done/total. Pruned milestones show ✓. 365 tasks as of 2026-12-07. -->
 
 | Area | M0 | M1 | M2 | M3 | M4 | M5 | M6 | M7 | M8 | M9 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| VIS | 0/2 | — | — | — | — | 0/1 | — | — | — | 0/5 |
+| VIS | 0/1 | — | — | — | — | 0/1 | — | — | — | 0/5 |
 | ARC | 0/17 | 0/4 | 0/3 | — | 0/1 | — | 0/1 | 0/1 | — | 0/4 |
 | DOC | — | 0/7 | 0/16 | 0/3 | 0/4 | 0/6 | 0/4 | 0/3 | — | 0/2 |
 | SYN | 0/2 | 0/4 | — | 0/21 | 0/6 | 0/5 | — | 0/1 | — | 0/2 |
@@ -111,4 +111,4 @@ A milestone is **done** when all of its exit criteria hold on `main`, CI is gree
 | AI | — | — | 0/1 | 0/1 | 0/1 | — | — | 0/41 | — | 0/2 |
 | EXP | 0/1 | 0/4 | — | — | — | — | — | — | 0/21 | 0/2 |
 | DEV | 1/18 | — | 0/3 | — | — | — | — | — | — | 0/9 |
-| **Total** | **1/45** | **0/50** | **0/51** | **0/31** | **0/30** | **0/24** | **0/27** | **0/51** | **0/21** | **0/36** |
+| **Total** | **1/44** | **0/50** | **0/51** | **0/31** | **0/30** | **0/24** | **0/27** | **0/51** | **0/21** | **0/36** |

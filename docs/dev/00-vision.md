@@ -8,17 +8,17 @@ It's built in Rust with GPUI. It's open source under a dual Apache-2.0/MIT licen
 
 ## Decisions
 
-- **D-VIS-01 · Persona: technical presenters** (from D1). Our main users are researchers, teachers, engineers and students giving maths, science or technical talks. They want 3Blue1Brown-quality visuals without becoming Manim experts. Code is always available but never required.
+- **D-VIS-01 · Persona: technical presenters**. Our main users are researchers, teachers, engineers and students giving maths, science or technical talks. They want 3Blue1Brown-quality visuals without becoming Manim experts. Code is always available but never required.
   *Why:* this is where Manim's strengths matter most and where today's tools leave the biggest gap.
-- **D-VIS-02 · Hybrid authoring, canvas first** (D2, D9). The visual canvas and timeline are the main surface. Every slide is also real, editable Manim code. GUI and code stay in sync in both directions.
+- **D-VIS-02 · Hybrid authoring, canvas first**. The visual canvas and timeline are the main surface. Every slide is also real, editable Manim code. GUI and code stay in sync in both directions.
   *Why:* visual tools alone hit a ceiling, and code-first tools exclude most presenters. Bidirectional sync serves both.
-- **D-VIS-03 · AI-native, provider-agnostic** (D12, D25, D27). Three lanes: API keys for any provider including local ones, subscriptions (Sign in with ChatGPT, or the user's own Claude Code), and external ACP agents. All three edit decks through one MCP tool surface.
+- **D-VIS-03 · AI-native, provider-agnostic**. Three lanes: API keys for any provider including local ones, subscriptions (Sign in with ChatGPT, or the user's own Claude Code), and external ACP agents. All three edit decks through one MCP tool surface.
   *Why:* users already pay for an AI. Scenima should use whichever one they have.
-- **D-VIS-04 · Own format, app as viewer** (D7, D24). `.scn` is the default format. A "present-ready" `.scn` plays in Scenima without Python. HTML, PPTX and Keynote are the export formats (D32).
+- **D-VIS-04 · Own format, app as viewer**. `.scn` is the default format. A "present-ready" `.scn` plays in Scenima without Python. HTML, PPTX and Keynote are the export formats.
   *Why:* a structured native format is what makes timeline editing, AI edits and faithful exports possible.
-- **D-VIS-05 · Open source, dual Apache-2.0/MIT** (D4). *Why:* it matches the Rust and GPUI ecosystem and makes outside contributions realistic.
-- **D-VIS-06 · Platforms: macOS and Linux first, Windows after v1** (D3).
-- **D-VIS-07 · Outstanding UI is a feature, not polish** (D22, D23). Our own design system, dark-first, with micro-animations. Decks look beautiful by default thanks to token themes and a template gallery.
+- **D-VIS-05 · Open source, dual Apache-2.0/MIT**. *Why:* it matches the Rust and GPUI ecosystem and makes outside contributions realistic.
+- **D-VIS-06 · Platforms: macOS and Linux first, Windows after v1**.
+- **D-VIS-07 · Outstanding UI is a feature, not polish**. Our own design system, dark-first, with micro-animations. Decks look beautiful by default thanks to token themes and a template gallery.
 
 ## Design
 
@@ -44,14 +44,14 @@ It's built in Rust with GPUI. It's open source under a dual Apache-2.0/MIT licen
 
 ### v1 scope
 
-- Authoring: text, LaTeX, shapes and Manim objects; images and video; plots (Axes/graphs); code blocks (D47).
-- Two-way code sync, with raw code regions and eject (D13–D16).
-- Click steps with a mini timeline, and carry-over between slides (D18, D19).
-- Deck themes and a template gallery (D23). Our own app design system (D22).
-- Present mode, speaker view, trust/Restricted mode (D24, D46).
-- AI: chat agent, inline actions, all three lanes, external MCP endpoint (D25–D28).
-- Export: HTML, PPTX (video steps), Keynote via JXA (D29–D32).
-- Signed releases, auto-update, opt-in crash reports (D42, D48).
+- Authoring: text, LaTeX, shapes and Manim objects; images and video; plots (Axes/graphs); code blocks.
+- Two-way code sync, with raw code regions and eject.
+- Click steps with a mini timeline, and carry-over between slides.
+- Deck themes and a template gallery. Our own app design system.
+- Present mode, speaker view, trust/Restricted mode.
+- AI: chat agent, inline actions, all three lanes, external MCP endpoint.
+- Export: HTML, PPTX (video steps), Keynote via JXA.
+- Signed releases, auto-update, opt-in crash reports.
 
 ### After v1
 
@@ -60,10 +60,10 @@ AI visual self-check, AI speaker notes/script/rehearsal, editable PPTX hybrid, 3
 ### Non-goals
 
 - A general vector design tool (Figma) or a video editor (Premiere). Every object on a slide must be something Manim can render.
-- Writing `.key` files directly (D31), or PDF/MP4/GIF export in v1 (D32).
+- Writing `.key` files directly, or PDF/MP4/GIF export in v1.
 - Hosting or cloud sync in v1. Scenima is local-first.
-- Routing users' Claude.ai credentials through Scenima (D27). We only drive the user's own Claude Code.
-- Usage analytics (D48).
+- Routing users' Claude.ai credentials through Scenima. We only drive the user's own Claude Code.
+- Usage analytics.
 
 ### Success criteria for v1
 
@@ -86,11 +86,6 @@ AI visual self-check, AI speaker notes/script/rehearsal, editable PPTX hybrid, 3
   - Files: `README.md`
   - Depends: —
   - Done when: the README renders on GitHub with the pitch, the "pre-alpha" status, the licence badges and links to `docs/dev/`.
-  - Linear: —
-- [ ] **VIS-002** · M0 · Record the decisions behind the product pillars as ADR-0001
-  - Files: `docs/dev/adr/0001-product-pillars-and-source-of-truth.md`
-  - Depends: —
-  - Done when: ADR-0001 is Accepted and records D-VIS-01…07 and the two-way sync decision (D9) with the options we considered.
   - Linear: —
 
 ### M5

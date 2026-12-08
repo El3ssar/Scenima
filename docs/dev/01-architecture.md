@@ -6,15 +6,15 @@ Scenima is a Rust Cargo workspace. The core is headless: model, format, sync, re
 
 ## Decisions
 
-- **D-ARC-01 · Layered workspace with a headless core and one-way dependencies** (D33). Only `scn-ui` and `scenima` depend on GPUI. *Why:* the CLI, the MCP server and tests can reuse everything, and the two of us can work on separate crates without conflicts.
-- **D-ARC-02 · Python runs out of process in a worker pool, over JSON-RPC on stdio** (D34). *Why:* a Manim crash never takes down the app, workers render in parallel, and there is no PyO3 packaging pain.
-- **D-ARC-03 · The model is the single source of truth, and every change is an op** (D9, D35). Code, sprites and clips are derived artifacts, rebuilt from model revisions. *Why:* one undo history, AI transactions, autosave, and an easier path to a CRDT later.
+- **D-ARC-01 · Layered workspace with a headless core and one-way dependencies**. Only `scn-ui` and `scenima` depend on GPUI. *Why:* the CLI, the MCP server and tests can reuse everything, and the two of us can work on separate crates without conflicts.
+- **D-ARC-02 · Python runs out of process in a worker pool, over JSON-RPC on stdio**. *Why:* a Manim crash never takes down the app, workers render in parallel, and there is no PyO3 packaging pain.
+- **D-ARC-03 · The model is the single source of truth, and every change is an op**. Code, sprites and clips are derived artifacts, rebuilt from model revisions. *Why:* one undo history, AI transactions, autosave, and an easier path to a CRDT later.
 - **D-ARC-04 · Two executors: GPUI for UI and CPU work, plus one shared tokio runtime for I/O.** GPUI's foreground executor owns all UI state. Its background executor runs CPU-bound work: lifting, codegen, frame decoding, zip I/O. One multi-threaded tokio runtime (2 worker threads), created by `scenima` at startup, runs I/O-heavy async work that needs the tokio ecosystem: worker stdio, HTTP to AI providers, the MCP server, and ACP child processes. Results get back to GPUI over `async-channel`. *Why:* `reqwest`, `rmcp`, `genai` and `agent-client-protocol` all assume tokio, while GPUI entities must stay on its own executor. Headless crates expose plain `async fn`s and never spawn onto a runtime themselves; whoever calls them supplies the runtime.
 - **D-ARC-05 · Errors:** `thiserror` enums in libraries, `anyhow` only in `scenima`. User-facing errors carry a stable `code` (for example `RUNTIME_UV_MISSING`) plus a message key. *Why:* the UI can map codes to helpful guidance, and tests can assert on them.
 - **D-ARC-06 · Logging with `tracing`** everywhere. `tracing-subscriber` writes to stderr in dev and to a rolling file in the log directory. Spans cover each op, render job and worker RPC. Secrets are never logged: keys are wrapped in a `Secret<T>` type whose `Debug` output is redacted.
-- **D-ARC-07 · Dependency pinning:** `gpui-kit` and everything GPUI-related is pinned to exact versions (`=x.y.z`) and only imported inside `scn-ui` (D11). `Cargo.lock` and `python/uv.lock` are committed. Each Scenima release pins one Manim CE version, and the registry is generated against it (D17). `cargo-deny` checks licences and advisories.
-- **D-ARC-08 · Feature flags:** compile-time Cargo features only for platform or optional integrations (`keynote` is macOS-only via `cfg`; `crash-reports` for Sentry). Unfinished work merged to trunk sits behind runtime flags (`[experimental]` in `settings.toml`, readable through a `Flags` struct) (D38).
-- **D-ARC-09 · Security boundaries:** untrusted decks run no Python (D46); the external MCP endpoint is localhost-only, off by default, and needs a per-session token (D28); secrets live in the OS keychain; ACP and Claude Code child processes only receive Scenima's MCP tools, not raw file-system or terminal access.
+- **D-ARC-07 · Dependency pinning:** `gpui-kit` and everything GPUI-related is pinned to exact versions (`=x.y.z`) and only imported inside `scn-ui`. `Cargo.lock` and `python/uv.lock` are committed. Each Scenima release pins one Manim CE version, and the registry is generated against it. `cargo-deny` checks licences and advisories.
+- **D-ARC-08 · Feature flags:** compile-time Cargo features only for platform or optional integrations (`keynote` is macOS-only via `cfg`; `crash-reports` for Sentry). Unfinished work merged to trunk sits behind runtime flags (`[experimental]` in `settings.toml`, readable through a `Flags` struct).
+- **D-ARC-09 · Security boundaries:** untrusted decks run no Python; the external MCP endpoint is localhost-only, off by default, and needs a per-session token; secrets live in the OS keychain; ACP and Claude Code child processes only receive Scenima's MCP tools, not raw file-system or terminal access.
 - **D-ARC-10 · i18n and accessibility defaults:** English only in v1, but every user-facing string goes through one `t!()` lookup in `scn-ui` so translations can be added later. The UI is keyboard-first: every command is in the command palette, with AccessKit roles from gpui-kit.
 
 ## Design
@@ -157,15 +157,15 @@ Measured on a 2022-era laptop (M1 MacBook Air / 4-core x86 with integrated GPU) 
 
 ### Error, crash and telemetry handling
 
-- A panic hook writes `crash-<timestamp>.log` (backtrace, last 200 log lines, app version, OS) to the log directory and tells the user on next start (D48).
+- A panic hook writes `crash-<timestamp>.log` (backtrace, last 200 log lines, app version, OS) to the log directory and tells the user on next start.
 - With the `crash-reports` feature and explicit opt-in (asked on first run), the same report goes to Sentry. No usage analytics.
 
 ### Security boundaries
 
 | Boundary | Control |
 |---|---|
-| Deck from another person → Python execution | Restricted mode: no worker jobs for the deck until "Trust this deck"; model-generated code is safe, but raw code regions and ejected slides need trust (D46) |
-| External agents → app | MCP endpoint bound to `127.0.0.1`, off by default, random per-session token, tool calls logged (D28) |
+| Deck from another person → Python execution | Restricted mode: no worker jobs for the deck until "Trust this deck"; model-generated code is safe, but raw code regions and ejected slides need trust |
+| External agents → app | MCP endpoint bound to `127.0.0.1`, off by default, random per-session token, tool calls logged |
 | AI agents → filesystem/terminal | Agents only get Scenima's MCP tools; we don't advertise ACP fs/terminal capabilities |
 | Secrets | OS keychain (`keyring`), `Secret<T>` redaction, never written into `.scn` or logs |
 | Python workers → system | Unsandboxed in v1; OS sandbox is in the post-v1 backlog |
@@ -240,11 +240,6 @@ Measured on a 2022-era laptop (M1 MacBook Air / 4-core x86 with integrated GPU) 
   - Depends: ARC-011
   - Done when: the crate builds and depends on `scn-mcp` and `scn-model`.
   - Linear: —
-- [ ] ~~**ARC-013** · M0 · Stub the `scn-ui` crate with gpui-kit pinned to an exact version~~ (Struck: duplicate of UI-003, which owns the `scn-ui` crate.)
-  - Files: `crates/scn-ui/Cargo.toml`, `crates/scn-ui/src/lib.rs`
-  - Depends: ARC-006, ARC-008, ARC-009, ARC-010, ARC-012
-  - Done when: the crate builds with `gpui-kit = "=<version>"`; no other crate depends on gpui-kit.
-  - Linear: —
 - [ ] **ARC-014** · M0 · Stub the `scenima` binary
   - Files: `crates/scenima/Cargo.toml`, `crates/scenima/src/main.rs`
   - Depends: UI-003
@@ -259,11 +254,6 @@ Measured on a 2022-era laptop (M1 MacBook Air / 4-core x86 with integrated GPU) 
   - Files: `crates/scenima/src/logging.rs`, `crates/scenima/src/main.rs`
   - Depends: ARC-014
   - Done when: `RUST_LOG=debug cargo run -p scenima` prints spans; a release build writes to the log directory; a unit test checks that `Secret<T>` redacts its `Debug` output.
-  - Linear: —
-- [ ] ~~**ARC-017** · M0 · Spike: gpui-kit hello window with a dock and theme switching~~ (Struck: merged into spike UI-001. Record its findings in this doc too.)
-  - Files: `crates/scn-ui/src/lib.rs`, `crates/scenima/src/main.rs`, `docs/dev/01-architecture.md`
-  - Depends: ARC-014
-  - Done when: a window opens on macOS and Linux (X11 and Wayland) with a two-panel dock and a dark/light toggle; the findings (pinned version, build deps, problems) are written up in this doc.
   - Linear: —
 - [ ] **ARC-018** · M0 · Add the CLI skeleton (`gui` default, `render`, `export`, `mcp` subcommands)
   - Files: `crates/scenima/src/cli.rs`, `crates/scenima/src/main.rs`
@@ -347,7 +337,7 @@ Measured on a 2022-era laptop (M1 MacBook Air / 4-core x86 with integrated GPU) 
 - [ ] **ARC-030** · M9 · Verify performance budgets on reference hardware
   - Files: `docs/dev/01-architecture.md`
   - Depends: ARC-024, ARC-027
-  - Done when: every budget in the table is measured on macOS and Linux, and any misses have a fix task or an ADR that relaxes the budget.
+  - Done when: every budget in the table is measured on macOS and Linux, and any misses have a fix task or a decision change that relaxes the budget.
   - Linear: —
 - [ ] **ARC-031** · M9 · Add opt-in crash reports (Sentry, `crash-reports` feature)
   - Files: `crates/scenima/src/crash.rs`, `crates/scenima/Cargo.toml`, `crates/scenima/src/settings.rs`

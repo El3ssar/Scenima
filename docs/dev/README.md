@@ -17,12 +17,11 @@ These are **living documents**. They hold every product and engineering decision
 | [07-ai.md](07-ai.md) | Provider lanes, MCP tool server, agent UX, ACP, secrets | `AI` |
 | [08-export.md](08-export.md) | HTML, PPTX, Keynote | `EXP` |
 | [09-dev-process.md](09-dev-process.md) | Git, Linear, PRs, pairing, testing, CI, releases | `DEV` |
-| [adr/](adr/) | Architecture Decision Records: how we change decisions | `ADR-NNNN` |
 
 ## How each area doc is laid out
 
 1. **Summary**: what the area covers, in a few lines.
-2. **Decisions**: numbered `D-<PREFIX>-NN`, each with a short rationale. Once a decision is accepted, change it only through an ADR (see below).
+2. **Decisions**: numbered `D-<PREFIX>-NN`. Each states the current choice and its current rationale (*Why:*). To change one, see [below](#the-docs-describe-the-current-plan-only).
 3. **Design**: the details needed to implement it (types, protocols, diagrams, edge cases).
 4. **Open questions**: things we know we haven't decided yet. Each one must name the milestone where it blocks progress.
 5. **Tasks**: grouped by milestone (`M0`…`M9`).
@@ -39,24 +38,26 @@ These are **living documents**. They hold every product and engineering decision
 
 Rules:
 
-- **ID**: `<PREFIX>-<NNN>`, unique and never reused. If a task is dropped, strike it through (`~~…~~`) and say why; don't delete it.
+- **ID**: `<PREFIX>-<NNN>`, unique and never reused, even after the task is deleted.
 - **At most 3 hand-written files per task.** These don't count: the task's own test files, lockfiles, generated files (registry JSON, snapshots), and the checkbox tick in these docs. If a task needs more, split it into tasks that build on each other.
 - **Status**: `[ ]` todo, `[x]` done. While a task is in progress, add `🚧 @who` after the title. Tick the box in the PR that finishes the task.
-- **Depends**: task IDs from any area. Nobody starts a task until everything it depends on is ticked.
+- **Depends**: task IDs from any area. Nobody starts a task until everything it depends on is ticked or in review (then stack on it, D-DEV-11). Once a dependency is pruned at milestone close, its ID is removed from `Depends`.
 - **Done when**: a check anyone can verify (a test, a command, a visible behaviour).
 - **Linear**: fill in the Linear issue ID (for example `SCN-42`) once the task is imported. From then on Linear tracks the task's status; this file holds its definition.
-- **Spike** tasks are time-boxed experiments. They produce a written finding in the area doc, not production code.
+- **Spike** tasks are time-boxed experiments. Their finding is folded into the area doc's decisions or Design section; they produce no production code.
 
-## Changing a decision
+## The docs describe the current plan only
 
-Plans change. To change a decision:
+People and AI agents read these docs at the start of every task, so they hold only what is true **now**. History lives in git and in PRs, never as appendices here.
 
-1. Copy [adr/0000-template.md](adr/0000-template.md) to `adr/NNNN-short-title.md` and describe the context, the options, the decision and its consequences.
-2. In the area doc, mark the old decision `Superseded by ADR-NNNN` and add the new one.
-3. Update the affected tasks: add new ones, strike obsolete ones, and fix `Depends` lines.
-4. All of this goes in one PR, which the other person approves.
+- **Change a decision by rewriting it in place.** Keep its ID (`D-RUN-13`) so references still work, and replace its text and *Why:* with the new version. Don't leave the old wording, a "superseded" note or a changelog behind.
+- **Record the reason in the PR, not the doc.** A PR that changes a decision gets the `decision` label and fills in the template's *Decision change* section: what changed, why, the options considered, and which tasks were added, rewritten or deleted. `gh pr list --label decision --state merged` is the decision history, and `git log -S "D-RUN-13" -- docs/dev` shows a decision's earlier wording.
+- **Fix the plan in the same PR.** Update the Design text, add tasks, rewrite or delete obsolete ones, and fix `Depends` lines. Delete dropped tasks outright; don't strike them through.
+- **Fold results in instead of appending them.** A spike's finding rewrites the decision or Design section it informs. An answered open question is deleted, and its answer becomes part of a decision.
+- **Prune when a milestone closes.** One `docs:` PR deletes the milestone's ticked tasks from every area doc (Linear and git keep them), removes their IDs from `Depends` lines, moves or deletes its unfinished tasks, and marks the milestone done in the roll-up. See *Closing a milestone* in [09-dev-process.md](09-dev-process.md).
+- **Keep each area doc under ~600 lines.** If one grows past that, replace Design detail that the code now documents with a link to the code, or split the area.
 
-You don't need an ADR for small clarifications that don't change a decision.
+A small clarification that doesn't change a decision needs no label.
 
 ## Shared vocabulary
 

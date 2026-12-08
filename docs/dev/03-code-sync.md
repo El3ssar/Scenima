@@ -9,7 +9,7 @@ Every model-mode slide can be edited from either the canvas or the code. Both ed
 - **The patcher** turns model ops into *minimal* text edits that keep the user's formatting.
 - **Raw code regions** keep any code the lifter doesn't understand, exactly as written.
 
-The model is canonical (D9). The code is an equal editing surface, never a read-only view.
+The model is canonical. The code is an equal editing surface, never a read-only view.
 
 ```mermaid
 flowchart LR
@@ -22,13 +22,13 @@ flowchart LR
 
 ## Decisions
 
-- **D-SYN-01 · Generated code is plain Manim CE plus a small `scenima` helper** (D13). It starts with `from manim import *` and `from scenima import *`. Each slide is `class <Name>(Slide)`, `self.pause()` marks a step boundary, and theme tokens are written as `theme.color.accent`. Variable names are the objects' `name`s. The file runs outside Scenima once `scenima` is installed with pip.
-- **D-SYN-02 · Unrecognised code becomes a raw code region** (D14). Unrecognised statements, or a contiguous run of them, are kept byte for byte. They appear as an opaque `Raw` object, and the names they assign are exported so the rest of the slide can still animate them. The lifter never rewrites or drops text.
-- **D-SYN-03 · The patcher makes minimal edits, not regenerations** (D15). A GUI or AI op changes only the text spans its source map points to. Comments, blank lines, statement order and formatting stay untouched. Codegen writes a whole slide only when the slide is created, reset, or the patcher's fallback kicks in.
-- **D-SYN-04 · The lifter runs in Rust on tree-sitter** (D16). It uses `tree-sitter` + `tree-sitter-python` with incremental parsing. Errors are isolated to the statement they occur in, so half-typed code never wipes the model. Literals, constants, vector arithmetic and token references are evaluated in Rust. Anything else stays as `Value::Expr`.
-- **D-SYN-05 · Lifting is diff-based** (D35). The lifter builds a candidate slide and diffs it against the current one. Only the differences become ops (`Origin::Code`). Renames are detected so `ObjectId`s stay stable.
+- **D-SYN-01 · Generated code is plain Manim CE plus a small `scenima` helper**. It starts with `from manim import *` and `from scenima import *`. Each slide is `class <Name>(Slide)`, `self.pause()` marks a step boundary, and theme tokens are written as `theme.color.accent`. Variable names are the objects' `name`s. The file runs outside Scenima once `scenima` is installed with pip.
+- **D-SYN-02 · Unrecognised code becomes a raw code region**. Unrecognised statements, or a contiguous run of them, are kept byte for byte. They appear as an opaque `Raw` object, and the names they assign are exported so the rest of the slide can still animate them. The lifter never rewrites or drops text.
+- **D-SYN-03 · The patcher makes minimal edits, not regenerations**. A GUI or AI op changes only the text spans its source map points to. Comments, blank lines, statement order and formatting stay untouched. Codegen writes a whole slide only when the slide is created, reset, or the patcher's fallback kicks in.
+- **D-SYN-04 · The lifter runs in Rust on tree-sitter**. It uses `tree-sitter` + `tree-sitter-python` with incremental parsing. Errors are isolated to the statement they occur in, so half-typed code never wipes the model. Literals, constants, vector arithmetic and token references are evaluated in Rust. Anything else stays as `Value::Expr`.
+- **D-SYN-05 · Lifting is diff-based**. The lifter builds a candidate slide and diffs it against the current one. Only the differences become ops (`Origin::Code`). Renames are detected so `ObjectId`s stay stable.
 - **D-SYN-06 · A patch is checked by lifting it again.** After every patch, `lift(patched_code)` must equal the model after the op. If it doesn't, the affected statement is regenerated from the model, the fix is logged, and a bug report is filed in debug builds.
-- **D-SYN-07 · Eject is per slide** (D9). Ejecting switches a slide to `SlideMode::Ejected`, where the code is the only truth and the canvas offers move and scale through offset statements. "Un-eject" tries a full lift and only switches back when the lift produces no raw regions, or the user accepts the ones it produces.
+- **D-SYN-07 · Eject is per slide**. Ejecting switches a slide to `SlideMode::Ejected`, where the code is the only truth and the canvas offers move and scale through offset statements. "Un-eject" tries a full lift and only switches back when the lift produces no raw regions, or the user accepts the ones it produces.
 
 ## Design
 

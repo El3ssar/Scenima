@@ -14,17 +14,17 @@ The model lives in `scn-model`, the registry in `scn-registry` and the container
 
 ## Decisions
 
-- **D-DOC-01 · The structured model is canonical; code is an equal editing surface** (D9). The model is the single source of truth that we persist. Slide code is produced from it by codegen and folded back into it by the lifter (see `03-code-sync.md`). Either surface can edit any slide.
-- **D-DOC-02 · Two identities per object** (D13, D35). Each object has an immutable internal `ObjectId` (a ULID) and a user-facing `name` that must be a valid Python identifier and is unique within its slide. The name becomes the variable name in code. Renaming changes `name` and keeps `ObjectId`, so ops, source maps and a future CRDT always point at the same object.
-- **D-DOC-03 · One shape for Manim objects, driven by the registry** (D17). A Manim object is stored as `{ class, args, kwargs }`, with values validated against the registry. We don't write one Rust struct per Manim class. New Manim classes therefore only need a registry update, not model code.
-- **D-DOC-04 · Every edit is a typed op in one log** (D35, D26). GUI, code and AI edits all produce `Op`s. A transaction groups ops into one undo step. AI transactions also carry a summary. The log is journalled to disk for crash recovery.
-- **D-DOC-05 · CRDT-ready, not CRDT now** (D35). Ops refer to stable IDs and never to positions in arrays: ordering uses fractional indices. Ops are small and close to commutative, so we could later replay them on automerge or yrs without changing the model's public API.
-- **D-DOC-06 · The registry is generated, versioned and overridable** (D17). The Python worker introspects Manim CE with `inspect` and produces `registry-<manim-version>.json`. Hand-written overrides in `overrides.toml` add UI hints. Both are committed. Regenerating the registry is a scripted step done on every Manim upgrade.
-- **D-DOC-07 · `.scn` is a zip container with JSON inside** (D7, D36). It holds a manifest, slide models, slide code, the theme, assets addressed by hash, and optional renders. Writing it is deterministic (sorted entries, fixed timestamps), so the same deck always produces the same bytes.
-- **D-DOC-08 · Assets are content-addressed** (D36). Assets are stored as `assets/<sha256>.<ext>` and referenced by hash. Identical assets are stored once. Renders are embedded only for present-ready saves or when "include renders" is toggled on.
-- **D-DOC-09 · The file format has an explicit version with forward migrations** (D7). `manifest.formatVersion` is an integer. Each step `vN → vN+1` is a pure function with snapshot tests. A newer file opened by an older app is opened read-only, with a warning.
-- **D-DOC-10 · Styles reference theme tokens** (D23). Colours, fonts, sizes and animation defaults are either a token reference (`@accent`, `@font.heading`) or a literal. Changing the theme updates every object that uses tokens.
-- **D-DOC-11 · Trust is not stored in the file** (D46). The `.scn` records `authorId` and a hash of its custom code. Trust decisions live in the user's local app data, keyed by deck ID plus that hash, so editing the code takes trust away again.
+- **D-DOC-01 · The structured model is canonical; code is an equal editing surface**. The model is the single source of truth that we persist. Slide code is produced from it by codegen and folded back into it by the lifter (see `03-code-sync.md`). Either surface can edit any slide.
+- **D-DOC-02 · Two identities per object**. Each object has an immutable internal `ObjectId` (a ULID) and a user-facing `name` that must be a valid Python identifier and is unique within its slide. The name becomes the variable name in code. Renaming changes `name` and keeps `ObjectId`, so ops, source maps and a future CRDT always point at the same object.
+- **D-DOC-03 · One shape for Manim objects, driven by the registry**. A Manim object is stored as `{ class, args, kwargs }`, with values validated against the registry. We don't write one Rust struct per Manim class. New Manim classes therefore only need a registry update, not model code.
+- **D-DOC-04 · Every edit is a typed op in one log**. GUI, code and AI edits all produce `Op`s. A transaction groups ops into one undo step. AI transactions also carry a summary. The log is journalled to disk for crash recovery.
+- **D-DOC-05 · CRDT-ready, not CRDT now**. Ops refer to stable IDs and never to positions in arrays: ordering uses fractional indices. Ops are small and close to commutative, so we could later replay them on automerge or yrs without changing the model's public API.
+- **D-DOC-06 · The registry is generated, versioned and overridable**. The Python worker introspects Manim CE with `inspect` and produces `registry-<manim-version>.json`. Hand-written overrides in `overrides.toml` add UI hints. Both are committed. Regenerating the registry is a scripted step done on every Manim upgrade.
+- **D-DOC-07 · `.scn` is a zip container with JSON inside**. It holds a manifest, slide models, slide code, the theme, assets addressed by hash, and optional renders. Writing it is deterministic (sorted entries, fixed timestamps), so the same deck always produces the same bytes.
+- **D-DOC-08 · Assets are content-addressed**. Assets are stored as `assets/<sha256>.<ext>` and referenced by hash. Identical assets are stored once. Renders are embedded only for present-ready saves or when "include renders" is toggled on.
+- **D-DOC-09 · The file format has an explicit version with forward migrations**. `manifest.formatVersion` is an integer. Each step `vN → vN+1` is a pure function with snapshot tests. A newer file opened by an older app is opened read-only, with a warning.
+- **D-DOC-10 · Styles reference theme tokens**. Colours, fonts, sizes and animation defaults are either a token reference (`@accent`, `@font.heading`) or a literal. Changing the theme updates every object that uses tokens.
+- **D-DOC-11 · Trust is not stored in the file**. The `.scn` records `authorId` and a hash of its custom code. Trust decisions live in the user's local app data, keyed by deck ID plus that hash, so editing the code takes trust away again.
 
 ## Design
 
@@ -44,10 +44,10 @@ pub struct Slide {
     pub id: SlideId,
     pub name: Ident,                // Python class name, e.g. `Slide03Intro`
     pub mode: SlideMode,            // Model | Ejected { code: String }
-    pub carry_over: bool,           // start from previous slide's end state (D18)
+    pub carry_over: bool,           // start from previous slide's end state
     pub background: Option<StyleValue<Background>>,
     pub objects: OrderedMap<ObjectId, Object>,   // z-order = order
-    pub steps: OrderedMap<StepId, Step>,         // click steps (D19)
+    pub steps: OrderedMap<StepId, Step>,         // click steps
     pub notes: String,              // speaker notes (Markdown)
     pub code_layout: CodeLayout,    // user ordering/comments preserved by scn-sync
 }
@@ -137,7 +137,7 @@ pub enum Op {
 pub struct Transaction {
     pub id: TxId, pub origin: Origin,          // Gui | Code | Ai { agent, model } | Import | Migration
     pub ops: Vec<Op>, pub inverse: Vec<Op>,     // inverse computed when the transaction is applied
-    pub summary: Option<String>,               // required for Origin::Ai (D26)
+    pub summary: Option<String>,               // required for Origin::Ai
     pub timestamp: Timestamp,
 }
 ```
@@ -196,7 +196,7 @@ deck.scn (zip, deflate; renders stored uncompressed)
 - **Writing** builds the archive in memory or a temporary file with entries sorted and a fixed mtime, then renames it into place atomically. Assets no longer referenced by any object are garbage-collected at this point.
 - **`.py` files** are stored so the deck can be read and diffed without Scenima, and so that ejected slides have their code. If a model-mode slide's `.py` was edited outside Scenima (its hash no longer matches what the model would generate), the file is lifted on open (`03-code-sync.md`).
 - **Present-ready** means `renders/` covers every step of every slide, with matching render hashes. `scn-render` and `PRE` decide when to build it.
-- **Unpacked/folder mode** (D7 mentioned a git-friendly variant) is not in v1. The layout above unzips into a readable folder, so `scenima unpack`/`pack` CLI commands are cheap to add later.
+- **Unpacked/folder mode** is not in v1. The layout above unzips into a readable folder, so `scenima unpack`/`pack` CLI commands are cheap to add later.
 
 ### Validation
 
@@ -229,11 +229,6 @@ Ops are validated before they are applied. Full validation runs on load and befo
 
 ### M0
 
-- [ ] ~~**DOC-001** · M0 · Stub `scn-model`, `scn-registry` and `scn-format` crates, with workspace wiring and crate docs~~ (Struck: duplicate of ARC-003, ARC-004 and ARC-005.)
-  - Files: `crates/scn-model/src/lib.rs`, `crates/scn-registry/src/lib.rs`, `crates/scn-format/src/lib.rs`
-  - Depends: ARC-001
-  - Done when: `cargo build -p scn-model -p scn-registry -p scn-format` passes, and each crate has a top-of-file doc comment linking to this file.
-  - Linear: —
 
 ### M1
 

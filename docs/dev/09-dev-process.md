@@ -2,34 +2,62 @@
 
 ## Summary
 
-Two people pair on everything, using trunk-based development on a protected `main`. Linear holds the plan (milestones, cycles, tasks); GitHub holds the code, CI and external bug reports. Tasks are small (≤3 hand-written files), PRs are squash-merged with Conventional Commit titles, and decisions change through ADRs. Releases are tagged, signed, and published to GitHub Releases, Homebrew and Flathub.
+Two people pair on everything, using trunk-based development on a protected `main`. Linear holds the plan (milestones, cycles, tasks); GitHub holds the code, CI and external bug reports. Tasks are small (≤3 hand-written files), PRs are squash-merged with Conventional Commit titles, and the docs always describe the current plan: decisions are rewritten in place and the reason for a change lives in its PR. Releases are tagged, signed, and published to GitHub Releases, Homebrew and Flathub.
 
 ## Decisions
 
-- **D-DEV-01 · Linear is the source of truth for planning; GitHub mirrors it** (D37). Linear projects map to milestones M0–M9, with 2-week cycles. Linear issue IDs are written into `docs/dev` tasks. GitHub Issues stay open for outside bug reports and are synced into Linear Triage.
-- **D-DEV-02 · Trunk-based development with squash merges** (D38). `main` is always green. Branches are named `<linear-id>-slug` (Linear's "copy git branch name", for example `scn-42-lift-circle`). PR titles follow Conventional Commits and include the Linear ID. Each PR needs at least one approval from the other person, and CI must pass.
-- **D-DEV-03 · Pair on everything, rotating the driver** (D44, D45). The driver opens the PR with a `Co-authored-by:` trailer. The navigator re-reads the diff on GitHub and approves. Solo work is allowed for docs and chores, and still needs the other person's approval.
-- **D-DEV-04 · The 3-file rule** (D39). At most 3 hand-written source or doc files per task. A task's own tests, lockfiles, generated files (registry, snapshots) and the checkbox tick in `docs/dev` don't count. Larger work is split into stacked tasks.
-- **D-DEV-05 · Living docs and ADRs** (D40). See [README.md](README.md). A decision changes only through an ADR merged in the same PR that updates the affected tasks.
-- **D-DEV-06 · Testing pyramid** (D41). Unit tests in each crate; `insta` snapshots for codegen, lifting, `.scn`, OOXML and HTML; `proptest` round trips (model → code → model); golden Manim render image diffs; headless GPUI tests for the key flows. TDD is encouraged in the core crates.
-- **D-DEV-07 · CI on macOS and Linux** (D3, D38). Checks: `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`, `cargo deny check`, `ruff` and `pytest` for `python/`, and the docs task linter. Every check is required for merge.
-- **D-DEV-08 · Releases** (D42). Semver, `0.x` until v1. release-please builds the changelog from the squash commits. A tag produces a signed and notarized macOS DMG, an AppImage and a Flatpak. Nightly builds come from `main`. A Homebrew cask and in-app auto-update arrive before v1. The Python package is versioned in lockstep with the app (D34).
-- **D-DEV-09 · Licence and contributions** (D4). Dual `MIT OR Apache-2.0`. Contributions are inbound = outbound under Apache-2.0 §5. **No CLA and no DCO sign-off**, to keep friction low. Contributor Covenant 2.1 is the code of conduct. Vulnerabilities are reported privately (SECURITY.md).
+- **D-DEV-01 · Linear is the source of truth for planning; GitHub mirrors it**. Linear projects map to milestones M0–M9, with 2-week cycles. Linear issue IDs are written into `docs/dev` tasks. GitHub Issues stay open for outside bug reports and are synced into Linear Triage.
+- **D-DEV-02 · Trunk-based development with squash merges**. `main` is always green. Branches are named `<linear-id>-slug` (Linear's "copy git branch name", for example `scn-42-lift-circle`). PR titles follow Conventional Commits and include the Linear ID. Each PR needs at least one approval from the other person, and CI must pass.
+- **D-DEV-03 · Pair on everything, rotating the driver**. The driver opens the PR with a `Co-authored-by:` trailer. The navigator re-reads the diff on GitHub and approves. Solo work is allowed for docs and chores, and still needs the other person's approval.
+- **D-DEV-04 · The 3-file rule**. At most 3 hand-written source or doc files per task. A task's own tests, lockfiles, generated files (registry, snapshots) and the checkbox tick in `docs/dev` don't count. Larger work is split into stacked tasks.
+- **D-DEV-05 · The docs hold the current plan only.** See [README.md](README.md#the-docs-describe-the-current-plan-only). A decision is changed by rewriting it in place, in the same PR that fixes the affected tasks. That PR carries the `decision` label and explains the change; the docs keep no history, superseded entries or appendices. Done tasks are pruned when their milestone closes.
+  *Why:* people and AI agents read these docs at the start of every task. A doc that grows with every past decision wastes their context and invites them to follow outdated text.
+- **D-DEV-06 · Testing pyramid**. Unit tests in each crate; `insta` snapshots for codegen, lifting, `.scn`, OOXML and HTML; `proptest` round trips (model → code → model); golden Manim render image diffs; headless GPUI tests for the key flows. TDD is encouraged in the core crates.
+- **D-DEV-07 · CI on macOS and Linux**. Checks: `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`, `cargo deny check`, `ruff` and `pytest` for `python/`, and the docs task linter. Every check is required for merge.
+- **D-DEV-08 · Releases**. Semver, `0.x` until v1. release-please builds the changelog from the squash commits. A tag produces a signed and notarized macOS DMG, an AppImage and a Flatpak. Nightly builds come from `main`. A Homebrew cask and in-app auto-update arrive before v1. The Python package is versioned in lockstep with the app.
+- **D-DEV-09 · Licence and contributions**. Dual `MIT OR Apache-2.0`. Contributions are inbound = outbound under Apache-2.0 §5. **No CLA and no DCO sign-off**, to keep friction low. Contributor Covenant 2.1 is the code of conduct. Vulnerabilities are reported privately (SECURITY.md).
 - **D-DEV-10 · Tooling.** `just` is the task runner, so the same commands work locally and in CI. `pre-commit` runs fmt, ruff and the docs linter. Dependabot opens grouped weekly updates; gpui-kit is excluded because it's upgraded on purpose (D-ARC-07).
+- **D-DEV-11 · Stacked PRs for dependent tasks.** If a task depends on a task whose PR hasn't merged yet, branch from that task's branch and set the PR **base to the parent branch**, not `main`. The PR then shows only its own changes, so it can be reviewed straight away and the 3-file check counts correctly. PRs merge in dependency order. When the parent squash-merges and its branch is deleted, GitHub retargets the child PR to `main`. The child is then rebased once (see *Stacked PRs* below) and merged.
+- **D-DEV-12 · Linear holds a rolling window of two milestones.** All ten milestone projects exist in Linear from the start, with their goals and exit criteria. Issues are imported only for the current milestone and the next one. A milestone's issues are imported when the milestone two before it closes (M2 when M0 closes, M3 when M1 closes, and so on). The docs keep the task definitions; Linear keeps their status.
+  *Why:* the plan will change. Issues created far ahead go stale, and every pivot would mean editing them in two places. Two milestones give enough look-ahead for stacking and planning cycles.
 
 ## Design
 
 ### Daily workflow (pairing protocol)
 
-1. **Pick:** take the top unblocked task in the current Linear cycle. Every task in its `Depends` must be ticked.
+1. **Pick:** take the top unblocked task in the current Linear cycle. Every task in its `Depends` must be ticked, or in review if you stack on it (D-DEV-11).
 2. **Claim:** move it to *In Progress* in Linear and add `🚧 @driver @navigator` after its title in the `docs/dev` file (this edit lands with the PR).
-3. **Branch:** `git switch -c <linear-branch-name>` from an up-to-date `main`.
+3. **Branch:** `git switch -c <linear-branch-name>` from an up-to-date `main`. If a dependency is still in review, branch from its branch instead (D-DEV-11).
 4. **Work:** the driver types and the navigator reviews live. On tasks longer than an hour, swap roles every ~25 minutes. Write the test first where it makes sense.
 5. **Commit:** small commits are fine because they get squashed. The final squash message must include `Co-authored-by: <Name> <email>` for the navigator.
 6. **PR:** the title follows `type(scope): summary [SCN-42]`. Fill in the template: task ID, "Done when" evidence, file count, and screenshots for UI changes. Tick the task checkbox and update the roll-up in `roadmap.md`.
 7. **Review:** the navigator reads the diff fresh on GitHub, not from memory of the session, then approves or requests changes.
 8. **Merge:** the driver squash-merges once CI is green. The branch is deleted automatically and Linear moves the issue to *Done*.
 9. **Rotate:** the other person drives the next task.
+
+### Stacked PRs
+
+Example: B depends on A, and A's PR is still open.
+
+```bash
+git switch scn-12-worker-ping            # A's branch
+git switch -c scn-13-worker-pool         # B branches from A
+gh pr create --base scn-12-worker-ping   # B's PR targets A's branch
+```
+
+When A squash-merges, GitHub deletes A's branch and retargets B's PR to `main`. B still carries A's original commits, so rebase them away:
+
+```bash
+git fetch origin
+git rebase --onto origin/main scn-12-worker-ping scn-13-worker-pool
+git push --force-with-lease
+```
+
+Rules:
+- Merge only bottom-up. A child never merges before its parent.
+- Keep stacks shallow, ideally 3 PRs or fewer. If review falls behind, stop stacking and review first.
+- If a parent changes during review, rebase its children onto the new tip (`git rebase --update-refs` keeps the whole stack in step).
+- Mention the stack in the PR description: `Stacked on #12`.
 
 ### Conventional Commits
 
@@ -43,12 +71,24 @@ Two people pair on everything, using trunk-based development on a protected `mai
 |---|---|
 | Team | `Scenima`, key `SCN` |
 | Workflow states | Triage → Backlog → Todo → In Progress → In Review → Done; Canceled |
-| Projects | One per milestone, `M0 Foundations` … `M9 Release v1.0`, each with the exit criteria from [roadmap.md](roadmap.md) |
+| Projects | One per milestone, `M0 Foundations` … `M9 Release v1.0`, each with the exit criteria from [roadmap.md](roadmap.md). Only the current and next milestone have issues (D-DEV-12) |
 | Cycles | 2 weeks, starting Monday, with automatic rollover of unfinished issues |
 | Labels | `area/vis` `area/arc` `area/doc` `area/syn` `area/run` `area/ui` `area/pre` `area/ai` `area/exp` `area/dev`; `type/feature` `type/bug` `type/chore` `type/spike` `type/docs` |
 | Estimates | None: tasks are already small and uniform |
 | GitHub integration | PR ↔ issue linking by branch name or ID; *In Review* when a PR opens, *Done* when it merges |
 | GitHub Issues sync | `El3ssar/Scenima` issues sync into Linear *Triage* (outside bug reports). We triage them weekly: accept (becomes a task in an area doc) or close with a comment |
+
+### Closing a milestone
+
+When every exit criterion in [roadmap.md](roadmap.md) holds on `main`:
+
+1. **Prune:** one `docs: close M<N>` PR deletes the milestone's ticked tasks from every area doc, removes their IDs from `Depends` lines, moves unfinished tasks to a later milestone (or deletes them), and marks the milestone column done in the roll-up.
+2. **Import:** run `just linear-sync M<N+2>`. It creates the issues for the milestone two ahead and writes their IDs into the docs in a PR.
+3. **Close:** mark the Linear project *Completed*.
+
+### Keeping Linear in step with the docs
+
+The docs are the definition and Linear is the status, so a change always starts in the docs. After a PR that adds, rewrites or deletes tasks in an imported milestone merges, run `just linear-sync` (no argument: every imported milestone). It creates issues for new tasks, updates the title, description and relations of issues still in *Backlog* or *Todo*, and cancels issues whose task was deleted. Issues already started are never overwritten; it lists them so we can update them by hand.
 
 ### The 3-file rule in practice
 
@@ -96,7 +136,7 @@ Secrets (stored in GitHub Actions secrets, never in the repo): `APPLE_CERTIFICAT
 
 ### Packaging choices
 
-- `cargo-packager` builds the `.app`/DMG and the AppImage and provides the signed updater. A spike in DEV-021 confirms it works with GPUI apps; if not, we fall back to `cargo-bundle` + `create-dmg` + `linuxdeploy`, recorded through an ADR.
+- `cargo-packager` builds the `.app`/DMG and the AppImage and provides the signed updater. A spike in DEV-021 confirms it works with GPUI apps; if not, we fall back to `cargo-bundle` + `create-dmg` + `linuxdeploy`, and the spike rewrites this section.
 - The app ID is `io.github.el3ssar.Scenima` until we own a domain (see Open questions).
 
 ## Open questions
@@ -120,7 +160,7 @@ Secrets (stored in GitHub Actions secrets, never in the repo): `APPLE_CERTIFICAT
   - Depends: DEV-001
   - Done when: both licence texts are present, and the README badge and every crate's `license` field say `MIT OR Apache-2.0`.
   - Linear: —
-- [ ] **DEV-003** · M0 · Write CONTRIBUTING.md (setup, workflow, 3-file rule, commits, tests, ADRs)
+- [ ] **DEV-003** · M0 · Write CONTRIBUTING.md (setup, workflow, 3-file rule, commits, tests, decision changes)
   - Files: `CONTRIBUTING.md`
   - Depends: DEV-001
   - Done when: a newcomer can go from clone to `just test` passing and understands the PR rules; the doc links to this file and to `docs/dev/README.md`.
@@ -138,17 +178,17 @@ Secrets (stored in GitHub Actions secrets, never in the repo): `APPLE_CERTIFICAT
 - [ ] **DEV-006** · M0 · Add the PR template and CODEOWNERS
   - Files: `.github/pull_request_template.md`, `.github/CODEOWNERS`
   - Depends: DEV-001
-  - Done when: new PRs show the checklist (task ID, Done-when evidence, counted file list, tests, screenshots, docs tick); CODEOWNERS assigns both of us to `*`.
+  - Done when: new PRs show the checklist (task ID, Done-when evidence, counted file list, tests, screenshots, docs tick) and an optional *Decision change* section (what changed, why, options considered, tasks affected); CODEOWNERS assigns both of us to `*`.
   - Linear: —
 - [ ] **DEV-007** · M0 · Define labels as code and add a sync workflow
   - Files: `.github/labels.yml`, `.github/workflows/labels.yml`
   - Depends: DEV-001
-  - Done when: running the workflow creates the `area/*`, `type/*`, `triage`, `good first issue` and `breaking` labels and removes GitHub's defaults.
+  - Done when: running the workflow creates the `area/*`, `type/*`, `triage`, `good first issue`, `breaking` and `decision` labels and removes GitHub's defaults.
   - Linear: —
 - [ ] **DEV-008** · M0 · Configure repo settings (squash only, auto-delete branches, branch protection or its stand-in)
   - Files: `docs/dev/09-dev-process.md`
   - Depends: DEV-009
-  - Done when: merge commits and rebase merges are disabled, head branches are deleted automatically, and either branch protection is on (1 review, required checks) or the open question above is resolved with an ADR; the exact `gh api` commands are recorded in this doc.
+  - Done when: merge commits and rebase merges are disabled, head branches are deleted automatically, and either branch protection is on (1 review, required checks) or the open question above is resolved by rewriting the decision; the exact `gh api` commands are recorded in this doc.
   - Linear: —
 - [ ] **DEV-009** · M0 · Add the Rust CI workflow (fmt, clippy, test on macOS and Linux)
   - Files: `.github/workflows/ci.yml`, `justfile`
@@ -190,10 +230,10 @@ Secrets (stored in GitHub Actions secrets, never in the repo): `APPLE_CERTIFICAT
   - Depends: DEV-001
   - Done when: the script fails on duplicate IDs, more than 3 listed files, unknown `Depends` IDs, unresolved `?PREFIX(…)` placeholders and malformed task blocks; it passes on the current docs; CI runs it on PRs touching `docs/dev/**`.
   - Linear: —
-- [ ] **DEV-017** · M0 · Write the Linear import script and backfill Linear IDs into the docs
+- [ ] **DEV-017** · M0 · Write the Linear sync script, import M0 and M1, and backfill Linear IDs into the docs
   - Files: `scripts/linear_import.py`
   - Depends: DEV-014, DEV-016
-  - Done when: the script (using `LINEAR_API_KEY` from the environment) creates one issue per task, with title, milestone project, area label, Done-when and dependencies as relations; it is idempotent (skips tasks that already have a Linear ID) and writes the IDs back into the `Linear:` lines.
+  - Done when: `just linear-sync M<N>` (using `LINEAR_API_KEY` from the environment) creates one issue per task in that milestone, with title, milestone project, area label, Done-when and dependencies as "blocked by" relations (dependencies outside the window become links to the docs), and writes the IDs back into the `Linear:` lines; `just linear-sync` with no argument behaves as described in *Keeping Linear in step with the docs*; running it twice changes nothing; M0 and M1 are imported.
   - Linear: —
 - [ ] **DEV-018** · M0 · Add PR checks: Conventional Commit title, Linear ID, and a file-budget warning
   - Files: `.github/workflows/pr.yml`, `scripts/pr_file_budget.py`
