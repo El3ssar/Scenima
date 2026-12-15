@@ -1,7 +1,8 @@
-"""Acceptance: contribution docs, PR template, licences and README exist with the agreed content."""
+"""Acceptance (F2): contribution docs, PR template, licences and README with the agreed content."""
 import pathlib
 import re
 import sys
+
 
 def text(name):
     p = pathlib.Path(name)
@@ -9,27 +10,40 @@ def text(name):
         sys.exit(f"missing {name}")
     return p.read_text(encoding="utf-8")
 
+
 problems = []
-contributing = text("CONTRIBUTING.md")
-for word in ("Foreman", "Linear", "Conventional Commits", "squash", "docs/design.md",
-             "cargo fmt", "cargo clippy", "cargo test"):
-    if word.lower() not in contributing.lower():
-        problems.append(f"CONTRIBUTING.md does not mention {word!r}")
-if not re.search(r"(?i)linear[^\n]*(empt|clear)", contributing):
-    problems.append("CONTRIBUTING.md does not explain that Linear is emptied after each milestone")
-template = text(".github/pull_request_template.md")
-if not re.search(r"(?i)linear", template):
-    problems.append("PR template has no Linear issue field")
-if not re.search(r"(?i)(check|test)", template):
-    problems.append("PR template has no checks section")
-if "Apache License" not in text("LICENSE-APACHE") or "Version 2.0" not in text("LICENSE-APACHE"):
-    problems.append("LICENSE-APACHE is not the Apache-2.0 text")
-if "Permission is hereby granted, free of charge" not in text("LICENSE-MIT"):
-    problems.append("LICENSE-MIT is not the MIT text")
-readme = text("README.md")
-for needle in ("docs/design.md", "CONTRIBUTING.md", "Apache-2.0", "MIT"):
-    if needle not in readme:
-        problems.append(f"README.md does not reference {needle}")
+
+
+def need(cond, msg):
+    if not cond:
+        problems.append(msg)
+
+
+c = text("CONTRIBUTING.md")
+cl = c.lower()
+for word in ("foreman", "conventional commits", "squash", "docs/design.md", "cargo fmt", "cargo clippy", "cargo test"):
+    need(word in cl, f"CONTRIBUTING.md does not mention {word!r}")
+need(re.search(r"(?is)linear.{0,200}\b(emptied|cleared)\b.{0,200}next milestone|next milestone.{0,200}\b(emptied|cleared)\b", c),
+     "CONTRIBUTING.md does not explain that Linear is emptied and refilled for the next milestone")
+need(re.search(r"(?is)branch.{0,120}linear|linear.{0,120}branch", c), "CONTRIBUTING.md does not say branches come from the Linear issue")
+need(re.search(r"(?is)(pr|pull request).{0,120}(link|reference).{0,60}(linear|issue)", c), "CONTRIBUTING.md does not say PRs link their Linear issue")
+
+t = text(".github/pull_request_template.md")
+for section in ("summary", "linear", "check", "design"):
+    need(re.search(rf"(?im)^#+\s*.*{section}", t), f"PR template has no '{section}' heading")
+
+a = text("LICENSE-APACHE")
+need("Apache License" in a and "Version 2.0" in a and "TERMS AND CONDITIONS" in a, "LICENSE-APACHE is not the Apache-2.0 text")
+m = text("LICENSE-MIT")
+need("Permission is hereby granted, free of charge" in m, "LICENSE-MIT is not the MIT text")
+need(re.search(r"(?i)copyright.*scenima contributors", m), "LICENSE-MIT copyright is not 'the Scenima contributors'")
+
+r = text("README.md")
+for needle in ("docs/design.md", "CONTRIBUTING.md", "Apache-2.0", "MIT", "cargo run -p scenima"):
+    need(needle in r, f"README.md does not contain {needle!r}")
+need(re.search(r"(?i)pre-alpha", r), "README.md does not state pre-alpha status")
+need(re.search(r"(?i)manim", r), "README.md pitch does not mention Manim")
+
 if problems:
     sys.exit("\n".join(problems))
 print("docs ok")

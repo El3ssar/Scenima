@@ -1,11 +1,16 @@
 id = "foundation"
 goal = "A Cargo workspace two people and their agents can build, test and review on macOS and Linux."
-acceptance = ["fmt", "clippy", "test", "smoke", "ci_config", "docs", "negative"]
+acceptance = ["fmt", "clippy", "test", "smoke", "workspace_shape", "ci_config", "docs", "linear", "negative"]
 protected = [
   "tests/foundation/check_ci.py",
   "tests/foundation/check_docs.py",
   "tests/foundation/check_smoke.sh",
   "tests/foundation/negative_controls.sh",
+  "tests/foundation/check_workspace.py",
+  "tests/foundation/check_linear.py",
+  "tests/foundation/linear_issues.toml",
+  "tests/foundation/py.sh",
+  "tests/foundation/probe.sh",
   "docs/design.md",
   "AGENTS.md",
 ]
@@ -15,18 +20,29 @@ fmt = ["cargo", "fmt", "--all", "--check"]
 clippy = ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
 test = ["cargo", "test", "--workspace"]
 smoke = ["sh", "tests/foundation/check_smoke.sh"]
-ci_config = ["python3", "-I", "tests/foundation/check_ci.py"]
-docs = ["python3", "-I", "tests/foundation/check_docs.py"]
+workspace_shape = ["sh", "tests/foundation/py.sh", "tests/foundation/check_workspace.py"]
+ci_config = ["sh", "tests/foundation/py.sh", "tests/foundation/check_ci.py"]
+docs = ["sh", "tests/foundation/py.sh", "tests/foundation/check_docs.py"]
+linear = ["sh", "tests/foundation/py.sh", "tests/foundation/check_linear.py"]
 negative = ["sh", "tests/foundation/negative_controls.sh"]
 
 [readiness]
-probe = ["cargo", "--version"]
-inputs = ["tests/foundation/check_smoke.sh", "tests/foundation/negative_controls.sh"]
-remedy = "Install Rust with rustup (stable) and Python 3.11 or newer, then rerun."
+probe = ["sh", "tests/foundation/probe.sh"]
+inputs = [
+  "tests/foundation/probe.sh",
+  "tests/foundation/py.sh",
+  "tests/foundation/check_smoke.sh",
+  "tests/foundation/negative_controls.sh",
+  "tests/foundation/check_ci.py",
+  "tests/foundation/check_docs.py",
+  "tests/foundation/check_workspace.py",
+  "tests/foundation/check_linear.py",
+]
+remedy = "Install Rust with rustup (stable, with rustfmt and clippy), git, and Python 3.11 or newer, then rerun. Note: once rust-toolchain.toml exists, rustup may download the pinned toolchain over the network on first use, and cargo downloads crates (gpui and dependencies) into the user's cargo cache."
 
 [execution]
 parallel = 1
-independent = ["ci_config", "docs"]
+independent = ["ci_config", "docs", "linear"]
 
 [[tasks]]
 id = "workspace"
@@ -35,7 +51,7 @@ crates/scn-core: a library with one public function and a unit test.
 crates/scenima: the app binary. With --version it prints 'scenima <semver>' and exits without opening a window. Without arguments it opens one GPUI window titled Scenima.
 Pin gpui exactly (=x.y.z) in the workspace dependencies and use it only in crates/scenima. Commit Cargo.lock.
 Must pass fmt, clippy -D warnings and tests on macOS. Do not add other crates."""
-checks = ["fmt", "clippy", "test", "smoke"]
+checks = ["fmt", "clippy", "test", "smoke", "workspace_shape", "negative"]
 owns = [
   "Cargo.toml",
   "Cargo.lock",
@@ -55,7 +71,6 @@ On Linux, install the system packages GPUI needs to build (X11/Wayland, xkbcommo
 No continue-on-error. Least-privilege permissions (contents: read)."""
 checks = ["ci_config"]
 owns = [".github/workflows/ci.yml"]
-after = ["workspace"]
 context = ["docs/design.md", "AGENTS.md"]
 
 [[tasks]]
@@ -75,10 +90,15 @@ owns = [
 ]
 context = ["docs/design.md", "AGENTS.md"]
 
+# F1 limit: Foreman checks run locally on macOS. The Linux build and the hosted CI run are
+# evidenced by the first GitHub Actions run after the owner pushes the candidate
+# (owner: Daniel). Foreman never publishes, so that run is part of owner review.
 [coverage.F1]
 tasks = ["workspace", "ci"]
-acceptance = ["fmt", "clippy", "test", "smoke", "ci_config", "negative"]
+acceptance = ["fmt", "clippy", "test", "smoke", "workspace_shape", "ci_config", "negative"]
 
+# F2 "used for this milestone": each task has a Linear issue (checked by `linear`). Branches
+# and PRs referencing those issues are verified by the owner at publication.
 [coverage.F2]
 tasks = ["docs"]
-acceptance = ["docs"]
+acceptance = ["docs", "linear"]

@@ -1,6 +1,9 @@
 #!/bin/sh
-# Acceptance: the app binary starts in a non-GUI mode and reports its version.
+# Acceptance (F1): the app binary reports its version without opening a window.
 set -eu
 out=$(cargo run --quiet -p scenima -- --version)
 echo "$out"
-echo "$out" | grep -Eq '^scenima [0-9]+\.[0-9]+\.[0-9]+' || { echo "unexpected --version output" >&2; exit 1; }
+printf '%s\n' "$out" | grep -Eqx 'scenima [0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || {
+    echo "unexpected --version output" >&2
+    exit 1
+}
