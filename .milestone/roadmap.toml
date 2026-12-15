@@ -1,0 +1,100 @@
+[[milestones]]
+id = "foundation"
+goal = "A Cargo workspace two people and their agents can build, test and review on macOS and Linux."
+areas = ["repo-foundation"]
+after = []
+[milestones.commitments]
+F1 = "The workspace builds and its tests pass in CI on macOS and Linux, with fmt and clippy enforced."
+F2 = "Contribution guide, PR template and the Linear-per-milestone workflow are documented and used for this milestone."
+
+[[milestones]]
+id = "risk-spikes"
+goal = "Measured answers to the bets the design rests on, before anything is built on them."
+areas = ["code-model", "code-editing", "media-playback", "rendering", "python-runtime"]
+after = ["foundation"]
+[milestones.commitments]
+S1 = "A prototype code reader is run over about 20 real Manim scenes and the share of objects, steps and properties it understands is recorded."
+S2 = "A GPUI code editor accepts programmatic patches without losing cursor or undo, and a window goes full screen on a chosen display."
+S3 = "A uv-managed worker renders the frame at a given step and returns per-object bounds."
+S4 = "An H.264 clip decodes into GPUI smoothly at the deck frame rate, with the decoder choice recorded."
+
+[[milestones]]
+id = "walking-skeleton"
+goal = "Open a .scn with one code slide, render it, see it, present it and export it to HTML."
+areas = ["deck-format", "python-runtime", "rendering", "media-playback", "presenting", "export-html"]
+after = ["risk-spikes"]
+[milestones.commitments]
+W1 = ".scn v0 reads and writes slide code, theme and assets."
+W2 = "First run installs the pinned Python and Manim runtime, and the worker pool answers requests."
+W3 = "The app shows the rendered frame of a slide and plays its step clips full screen."
+W4 = "A basic HTML export plays the deck in a browser."
+
+[[milestones]]
+id = "trust"
+goal = "Opening someone else's deck can never run code without your consent."
+areas = ["trust"]
+after = ["walking-skeleton"]
+[milestones.commitments]
+T1 = "An untrusted deck only plays embedded renders and starts no Python worker."
+T2 = "Trust comes only from the local store and is lost when any executable content changes."
+
+[[milestones]]
+id = "editing"
+goal = "Edit a slide fully from the canvas, the inspector or the code, with one undo history."
+areas = ["code-model", "editing-core", "canvas-editing", "code-editing", "manim-registry"]
+after = ["walking-skeleton"]
+[milestones.commitments]
+E1 = "Canvas and inspector edits become precise code patches, and code it cannot read shows as a locked block."
+E2 = "Code edits in the app, an external editor or by an agent update the canvas."
+E3 = "Undo and redo span GUI and code edits, and autosave recovers after a crash."
+E4 = "The inspector edits any registry-known Manim object."
+
+[[milestones]]
+id = "animation"
+goal = "Author click steps and animations visually, with what you see matching what plays."
+areas = ["animation-authoring", "rendering"]
+after = ["editing"]
+[milestones.commitments]
+A1 = "Editing at a selected step creates .animate animations; step 0 sets the start state."
+A2 = "The step timeline edits duration, delay, easing, lag and grouping, and loop steps work."
+A3 = "Clips and reversed clips render in parallel from a cache, and carry-over between slides works."
+
+[[milestones]]
+id = "design"
+goal = "The app looks outstanding and decks look beautiful by default."
+areas = ["design-system"]
+after = ["editing"]
+[milestones.commitments]
+D1 = "The app design system ships in dark and light."
+D2 = "Deck themes come from tokens and a starter template gallery exists."
+D3 = "Images, video, plots, code blocks, lists and tables can be authored visually."
+
+[[milestones]]
+id = "ai"
+goal = "Any provider, local model or the user's Claude Code or Codex can build and edit decks."
+areas = ["ai-integration"]
+after = ["editing", "trust"]
+[milestones.commitments]
+I1 = "One MCP tool surface covers the deck, and every agent turn is one undo step with a change summary."
+I2 = "The built-in chat works with API keys and local OpenAI-compatible models, keys in the OS keychain."
+I3 = "Scenima launches the user's Claude Code or Codex with its tools attached, and an opt-in localhost endpoint serves other agents."
+
+[[milestones]]
+id = "present-and-export"
+goal = "Give the talk from Scenima and share it as HTML or PPTX."
+areas = ["presenting", "export-html", "export-pptx", "cli"]
+after = ["animation"]
+[milestones.commitments]
+P1 = "Speaker view, clicker input, reverse steps and rehearsal timing work, and a present-ready .scn plays without Python."
+P2 = "HTML export is self-contained and offline with the same step, loop and reverse behaviour."
+P3 = "PPTX export autoplays one video per step with notes and opens in PowerPoint and Keynote."
+P4 = "The CLI renders and exports decks and serves MCP."
+
+[[milestones]]
+id = "release"
+goal = "A public v1 that installs, updates and is documented."
+areas = ["release"]
+after = ["design", "ai", "present-and-export"]
+[milestones.commitments]
+R1 = "A signed and notarized macOS build and Linux packages install cleanly."
+R2 = "Auto-update and opt-in crash reports work, and user docs are published."

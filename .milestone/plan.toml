@@ -1,0 +1,84 @@
+id = "foundation"
+goal = "A Cargo workspace two people and their agents can build, test and review on macOS and Linux."
+acceptance = ["fmt", "clippy", "test", "smoke", "ci_config", "docs", "negative"]
+protected = [
+  "tests/foundation/check_ci.py",
+  "tests/foundation/check_docs.py",
+  "tests/foundation/check_smoke.sh",
+  "tests/foundation/negative_controls.sh",
+  "docs/design.md",
+  "AGENTS.md",
+]
+
+[checks]
+fmt = ["cargo", "fmt", "--all", "--check"]
+clippy = ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
+test = ["cargo", "test", "--workspace"]
+smoke = ["sh", "tests/foundation/check_smoke.sh"]
+ci_config = ["python3", "-I", "tests/foundation/check_ci.py"]
+docs = ["python3", "-I", "tests/foundation/check_docs.py"]
+negative = ["sh", "tests/foundation/negative_controls.sh"]
+
+[readiness]
+probe = ["cargo", "--version"]
+inputs = ["tests/foundation/check_smoke.sh", "tests/foundation/negative_controls.sh"]
+remedy = "Install Rust with rustup (stable) and Python 3.11 or newer, then rerun."
+
+[execution]
+parallel = 1
+independent = ["ci_config", "docs"]
+
+[[tasks]]
+id = "workspace"
+goal = """Create a minimal Cargo workspace (edition 2024, stable toolchain pinned in rust-toolchain.toml) with two crates.
+crates/scn-core: a library with one public function and a unit test.
+crates/scenima: the app binary. With --version it prints 'scenima <semver>' and exits without opening a window. Without arguments it opens one GPUI window titled Scenima.
+Pin gpui exactly (=x.y.z) in the workspace dependencies and use it only in crates/scenima. Commit Cargo.lock.
+Must pass fmt, clippy -D warnings and tests on macOS. Do not add other crates."""
+checks = ["fmt", "clippy", "test", "smoke"]
+owns = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "rust-toolchain.toml",
+  "crates/scn-core/Cargo.toml",
+  "crates/scn-core/src/lib.rs",
+  "crates/scenima/Cargo.toml",
+  "crates/scenima/src/main.rs",
+]
+context = ["docs/design.md", "AGENTS.md"]
+
+[[tasks]]
+id = "ci"
+goal = """Add a GitHub Actions workflow at .github/workflows/ci.yml.
+Triggers: pull_request, and push to main. A matrix on macos-latest and ubuntu-latest runs cargo fmt --all --check, cargo clippy --workspace --all-targets -- -D warnings and cargo test --workspace, using the toolchain from rust-toolchain.toml.
+On Linux, install the system packages GPUI needs to build (X11/Wayland, xkbcommon, fontconfig, Vulkan headers and similar). Cache cargo registry and target directories.
+No continue-on-error. Least-privilege permissions (contents: read)."""
+checks = ["ci_config"]
+owns = [".github/workflows/ci.yml"]
+after = ["workspace"]
+context = ["docs/design.md", "AGENTS.md"]
+
+[[tasks]]
+id = "docs"
+goal = """Write the contribution docs.
+CONTRIBUTING.md: how work flows (Foreman milestone Q&A and plan, then its tasks go to Linear; Linear is emptied and repopulated when a milestone completes), branches named from the Linear issue, PRs linking the issue, squash merges, Conventional Commits, the local checks (cargo fmt, cargo clippy, cargo test), and that docs/design.md holds the current design only.
+.github/pull_request_template.md: summary, Linear issue, checks run, design change (if any).
+LICENSE-APACHE (full Apache-2.0 text) and LICENSE-MIT (MIT text, copyright the Scenima contributors).
+README.md: one-paragraph pitch, pre-alpha status, build from source (cargo run -p scenima), links to docs/design.md and CONTRIBUTING.md, dual Apache-2.0/MIT licence."""
+checks = ["docs"]
+owns = [
+  "CONTRIBUTING.md",
+  ".github/pull_request_template.md",
+  "LICENSE-APACHE",
+  "LICENSE-MIT",
+  "README.md",
+]
+context = ["docs/design.md", "AGENTS.md"]
+
+[coverage.F1]
+tasks = ["workspace", "ci"]
+acceptance = ["fmt", "clippy", "test", "smoke", "ci_config", "negative"]
+
+[coverage.F2]
+tasks = ["docs"]
+acceptance = ["docs"]
