@@ -1,15 +1,17 @@
-"""Acceptance (F1): the CI workflow structure. Stdlib only; comments are stripped first."""
+"""Acceptance (F1): CI workflow enforces fmt, clippy and tests on macos-latest and ubuntu-latest.
+
+Stdlib only. Parses the block-style YAML subset GitHub workflows use. Usage: check_ci.py [path]
+"""
 import pathlib
 import re
 import sys
 
-path = pathlib.Path(".github/workflows/ci.yml")
+path = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".github/workflows/ci.yml")
 if not path.is_file():
-    sys.exit("missing .github/workflows/ci.yml")
+    sys.exit(f"missing {path}")
 
 
 def strip(line):
-    # Drop comments that are not inside quotes.
     out, quote = [], None
     for i, c in enumerate(line):
         if quote:
@@ -23,96 +25,155 @@ def strip(line):
     return "".join(out).rstrip()
 
 
-lines = [strip(l) for l in path.read_text(encoding="utf-8").splitlines()]
-lines = [l for l in lines if l.strip()]
+raw = path.read_text(encoding="utf-8")
+if "\t" in raw:
+    sys.exit("tabs are not allowed in ci.yml")
+lines = [l for l in (strip(x) for x in raw.splitlines()) if l.strip()]
 text = "\n".join(lines)
 
 
-def indent(l):
+def ind(l):
     return len(l) - len(l.lstrip(" "))
 
 
-def block(key, start=0, level=None):
-    """Lines nested under the first `key:` at the given indent (any indent if None)."""
-    for i in range(start, len(lines)):
-        l = lines[i]
-        if re.match(rf"^\s*['\"]?{re.escape(key)}['\"]?\s*:", l) and (level is None or indent(l) == level):
-            base = indent(l)
-            body = [l.split(":", 1)[1].strip()]
-            for m in lines[i + 1:]:
-                if indent(m) <= base:
-                    break
-                body.append(m)
-            return body
-    return None
+def children(i):
+    """Lines nested under line i."""
+    base, out = ind(lines[i]), []
+    for l in lines[i + 1:]:
+        if ind(l) <= base:
+            break
+        out.append(l)
+    return out
+
+
+def find(key, level=None, within=None):
+    src = lines if within is None else within
+    for i, l in enumerate(src):
+        if re.match(rf"^\s*{re.escape(key)}\s*:", l) and (level is None or ind(l) == level):
+            j = lines.index(l) if within is None else None
+            return l, (children(j) if j is not None else _children_in(src, i))
+    return None, None
+
+
+def _children_in(src, i):
+    base, out = ind(src[i]), []
+    for l in src[i + 1:]:
+        if ind(l) <= base:
+            break
+        out.append(l)
+    return out
+
+
+def value(l):
+    return l.split(":", 1)[1].strip()
+
+
+def flow_list(v):
+    m = re.fullmatch(r"\[(.*)\]", v)
+    return [x.strip().strip("'\"") for x in m.group(1).split(",") if x.strip()] if m else None
+
+
+def seq(body):
+    items = [l.strip()[1:].strip().strip("'\"") for l in body if l.strip().startswith("-")]
+    return items
 
 
 problems = []
-on = block("on", level=0)
-if on is None:
-    problems.append("no top-level 'on:'")
+
+# Triggers
+on_line, on_body = find("on", level=0)
+if on_line is None:
+    problems.append("no top-level on:")
 else:
-    on_text = "\n".join(on)
-    if not re.search(r"(?m)^\s*pull_request\s*:", on_text) and "pull_request" not in on[0]:
+    if not any(re.match(r"^\s*pull_request\s*:", l) for l in on_body):
         problems.append("no pull_request trigger")
-    push = None
-    for i, l in enumerate(on):
-        if re.match(r"^\s*push\s*:", l):
-            base = indent(l)
-            push = [m for m in on[i + 1:] if indent(m) > base]
-            # cut at next sibling
-            cut = []
-            for m in on[i + 1:]:
-                if indent(m) <= base:
-                    break
-                cut.append(m)
-            push = cut
-            break
-    if push is None:
+    push_line, push_body = find("push", within=on_body)
+    if push_line is None:
         problems.append("no push trigger")
     else:
-        branches = "\n".join(push)
-        if not re.search(r"branches\s*:", branches) or not re.search(r"(?m)(\[\s*['\"]?main['\"]?\s*\]|^\s*-\s*['\"]?main['\"]?\s*$)", branches):
-            problems.append("push trigger is not limited to branch main")
+        b_line, b_body = find("branches", within=push_body)
+        branches = None
+        if b_line is not None:
+            branches = flow_list(value(b_line)) if value(b_line) else seq(b_body)
+        if branches != ["main"]:
+            problems.append(f"push branches must be exactly [main], got {branches}")
 
-perms = block("permissions", level=0)
-if perms is None:
+# Permissions: every permissions block must be exactly contents: read
+perm_lines = [i for i, l in enumerate(lines) if re.match(r"^\s*permissions\s*:", l)]
+if not any(ind(lines[i]) == 0 for i in perm_lines):
     problems.append("no top-level permissions")
-else:
-    entries = [p.strip() for p in perms[1:]]
-    if perms[0] and perms[0] not in ("{contents: read}",):
-        problems.append("top-level permissions must be exactly contents: read")
-    elif not perms[0] and entries != ["contents: read"]:
-        problems.append("top-level permissions must be exactly contents: read")
+for i in perm_lines:
+    v = value(lines[i])
+    body = [l.strip() for l in children(i)]
+    ok = (v == "" and body == ["contents: read"]) or v in ("{contents: read}", "{ contents: read }")
+    if not ok:
+        problems.append(f"permissions must be exactly contents: read (line: {lines[i].strip()})")
 
 if "continue-on-error" in text:
     problems.append("continue-on-error is not allowed")
 
-matrix_os = re.search(r"(?ms)^\s*os\s*:\s*(\[.*?\]|\n(?:\s*-\s*.*\n?)+)", text + "\n")
-if not matrix_os or "macos-" not in matrix_os.group(1) or "ubuntu-" not in matrix_os.group(1):
-    problems.append("matrix 'os' must list a macos and an ubuntu runner")
-if not re.search(r"runs-on\s*:\s*\$\{\{\s*matrix\.os\s*\}\}", text):
-    problems.append("job must run on matrix.os")
+# Matrix
+os_line, os_body = find("os")
+oses = None
+if os_line is not None:
+    oses = flow_list(value(os_line)) if value(os_line) else seq(os_body)
+if sorted(oses or []) != ["macos-latest", "ubuntu-latest"]:
+    problems.append(f"matrix os must be exactly macos-latest and ubuntu-latest, got {oses}")
+if not re.search(r"(?m)^\s*runs-on\s*:\s*\$\{\{\s*matrix\.os\s*\}\}\s*$", text):
+    problems.append("job must run on ${{ matrix.os }}")
 
-steps = {
-    "fmt": r"cargo\s+fmt\s+--all\s+--check",
-    "clippy": r"cargo\s+clippy\s+--workspace\s+--all-targets\s+--\s+-D\s+warnings",
-    "test": r"cargo\s+test\s+--workspace",
+# Steps
+steps = []
+for i, l in enumerate(lines):
+    if re.match(r"^\s*steps\s*:\s*$", l):
+        body = children(i)
+        if not body:
+            continue
+        item_indent = ind(body[0])
+        cur = None
+        for b in body:
+            if ind(b) == item_indent and b.strip().startswith("-"):
+                cur = [b]
+                steps.append(cur)
+            elif cur is not None:
+                cur.append(b)
+step_texts = ["\n".join(s) for s in steps]
+
+required = {
+    "fmt": r"cargo fmt --all --check",
+    "clippy": r"cargo clippy --workspace --all-targets -- -D warnings",
+    "test": r"cargo test --workspace",
 }
-for name, pattern in steps.items():
-    if not re.search(r"(?m)^\s*(-\s*)?run\s*:.*" + pattern, text) and not re.search(r"(?ms)run\s*:\s*\|[^\n]*\n(?:\s+.*\n)*?\s+" + pattern, text + "\n"):
-        problems.append(f"no run step for {name}")
+for name, cmd in required.items():
+    found = [s for s in step_texts if re.search(r"(?m)^\s*(-\s*)?run\s*:\s*" + re.escape(cmd) + r"\s*$", s)]
+    if not found:
+        problems.append(f"no step that runs exactly `{cmd}`")
+        continue
+    for s in found:
+        if re.search(r"(?m)^\s*(-\s*)?if\s*:", s):
+            problems.append(f"{name} step must not be conditional")
+for s in step_texts:
+    if re.search(r"(?m)^\s*(-\s*)?run\s*:", s) and re.search(r"\|\||;\s*true\b|set\s+\+e|exit\s+0", s):
+        problems.append("run steps must not swallow failures (||, ; true, set +e, exit 0)")
+        break
 
-if not re.search(r"(?ms)if\s*:[^\n]*(runner\.os\s*==\s*['\"]Linux['\"]|matrix\.os\s*==\s*['\"]ubuntu)[^\n]*\n(?:.*\n){0,6}?.*apt-get\s+install", text + "\n") \
-        and not re.search(r"(?ms)apt-get\s+install(?:.*\n){0,6}?.*if\s*:[^\n]*(Linux|ubuntu)", text + "\n"):
-    problems.append("no Linux-only apt-get install step")
-if not re.search(r"Swatinem/rust-cache|actions/cache", text):
+apt = [s for s in step_texts if "apt-get install" in s]
+if not apt:
+    problems.append("no apt-get install step")
+for s in apt:
+    if not re.search(r"(?m)^\s*(-\s*)?if\s*:\s*(runner\.os\s*==\s*'Linux'|matrix\.os\s*==\s*'ubuntu-latest')\s*$", s):
+        problems.append("apt-get step must be Linux-only")
+    for pkg in ("libxkbcommon", "fontconfig"):
+        if pkg not in s:
+            problems.append(f"apt-get step does not install {pkg}")
+
+if not re.search(r"Swatinem/rust-cache@|actions/cache@", text):
     problems.append("no cargo cache")
-if not re.search(r"actions-rust-lang/setup-rust-toolchain|rustup\s+show|rust-toolchain\.toml", text):
-    problems.append("toolchain is not taken from rust-toolchain.toml")
-if re.search(r"toolchain\s*:\s*['\"]?nightly", text):
-    problems.append("nightly toolchain is not allowed")
+if not re.search(r"actions-rust-lang/setup-rust-toolchain@|rustup show", text):
+    problems.append("toolchain is not taken from rust-toolchain.toml (use rustup show or setup-rust-toolchain)")
+if re.search(r"nightly", text):
+    problems.append("nightly is not allowed")
 
 if problems:
-    sys.exit("ci.yml: " + "; ".join(problems))
-print("ci.yml ok")
+    sys.exit(f"{path}: " + "; ".join(dict.fromkeys(problems)))
+print(f"{path} ok")

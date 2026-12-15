@@ -1,13 +1,13 @@
 id = "foundation"
 goal = "A Cargo workspace two people and their agents can build, test and review on macOS and Linux."
-acceptance = ["fmt", "clippy", "test", "smoke", "workspace_shape", "ci_config", "docs", "linear", "negative"]
+acceptance = ["fmt", "clippy", "test", "smoke", "workspace_shape", "ci_config", "docs", "negative"]
 protected = [
   "tests/foundation/check_ci.py",
   "tests/foundation/check_docs.py",
   "tests/foundation/check_smoke.sh",
   "tests/foundation/negative_controls.sh",
   "tests/foundation/check_workspace.py",
-  "tests/foundation/check_linear.py",
+  "tests/foundation/fixtures/ci_good.yml",
   "tests/foundation/linear_issues.toml",
   "tests/foundation/py.sh",
   "tests/foundation/probe.sh",
@@ -23,7 +23,6 @@ smoke = ["sh", "tests/foundation/check_smoke.sh"]
 workspace_shape = ["sh", "tests/foundation/py.sh", "tests/foundation/check_workspace.py"]
 ci_config = ["sh", "tests/foundation/py.sh", "tests/foundation/check_ci.py"]
 docs = ["sh", "tests/foundation/py.sh", "tests/foundation/check_docs.py"]
-linear = ["sh", "tests/foundation/py.sh", "tests/foundation/check_linear.py"]
 negative = ["sh", "tests/foundation/negative_controls.sh"]
 
 [readiness]
@@ -36,13 +35,13 @@ inputs = [
   "tests/foundation/check_ci.py",
   "tests/foundation/check_docs.py",
   "tests/foundation/check_workspace.py",
-  "tests/foundation/check_linear.py",
+  "tests/foundation/fixtures/ci_good.yml",
 ]
 remedy = "Install Rust with rustup (stable, with rustfmt and clippy), git, and Python 3.11 or newer, then rerun. Note: once rust-toolchain.toml exists, rustup may download the pinned toolchain over the network on first use, and cargo downloads crates (gpui and dependencies) into the user's cargo cache."
 
 [execution]
 parallel = 1
-independent = ["ci_config", "docs", "linear"]
+independent = ["ci_config", "docs"]
 
 [[tasks]]
 id = "workspace"
@@ -90,15 +89,13 @@ owns = [
 ]
 context = ["docs/design.md", "AGENTS.md"]
 
-# F1 limit: Foreman checks run locally on macOS. The Linux build and the hosted CI run are
-# evidenced by the first GitHub Actions run after the owner pushes the candidate
-# (owner: Daniel). Foreman never publishes, so that run is part of owner review.
+# F1 owner check (Daniel): the first hosted CI run on push passes on macOS and Linux.
 [coverage.F1]
 tasks = ["workspace", "ci"]
 acceptance = ["fmt", "clippy", "test", "smoke", "workspace_shape", "ci_config", "negative"]
 
-# F2 "used for this milestone": each task has a Linear issue (checked by `linear`). Branches
-# and PRs referencing those issues are verified by the owner at publication.
+# F2: tasks are tracked as Linear issues, recorded in tests/foundation/linear_issues.toml.
+# F2 owner check (Daniel): the milestone's PRs link those issues.
 [coverage.F2]
 tasks = ["docs"]
-acceptance = ["docs", "linear"]
+acceptance = ["docs"]

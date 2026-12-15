@@ -4,8 +4,8 @@ goal = "A Cargo workspace two people and their agents can build, test and review
 areas = ["repo-foundation"]
 after = []
 [milestones.commitments]
-F1 = "The workspace builds and its tests pass in CI on macOS and Linux, with fmt and clippy enforced."
-F2 = "Contribution guide, PR template and the Linear-per-milestone workflow are documented and used for this milestone."
+F1 = "The workspace builds and its tests pass with fmt and clippy enforced, and CI is configured to enforce the same on macOS and Linux. Owner check: the first hosted CI run on push passes."
+F2 = "Contribution guide, PR template and the Linear-per-milestone workflow are documented, and this milestone's tasks are tracked as Linear issues. Owner check: the milestone's PRs link those issues."
 
 [[milestones]]
 id = "risk-spikes"

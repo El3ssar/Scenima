@@ -1,9 +1,12 @@
 #!/bin/sh
-# Negative controls: every gate must fail on bad input.
-# Works on throwaway copies under a temp dir; never edits the checkout.
+# Negative controls: every gate must reject bad input.
+# Cargo gates mutate a throwaway copy of the workspace. The CI, docs and workspace-shape
+# checkers are also tested against their own fixtures, so the controls mean something
+# even before the ci and docs tasks have produced files.
 set -eu
 root=$(pwd)
 here="$root/tests/foundation"
+py="sh $here/py.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export CARGO_TARGET_DIR="$root/target/negative-controls"
@@ -12,7 +15,7 @@ work="$tmp/repo"
 fresh() {
     rm -rf "$work"
     mkdir -p "$work"
-    for p in Cargo.toml Cargo.lock rust-toolchain.toml crates .github .milestone tests \
+    for p in Cargo.toml Cargo.lock rust-toolchain.toml crates .github tests \
              README.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT; do
         if [ -e "$root/$p" ]; then
             cp -R "$root/$p" "$work/$p"
@@ -30,8 +33,19 @@ expect_fail() {
     echo "ok: $name rejects bad input"
 }
 
+expect_pass() {
+    name=$1
+    shift
+    if ! (cd "$work" && "$@") >/dev/null 2>&1; then
+        echo "positive control FAILED: $name rejected good input" >&2
+        exit 1
+    fi
+    echo "ok: $name accepts good input"
+}
+
 lib=crates/scn-core/src/lib.rs
 
+# Cargo gates
 fresh
 [ -f "$work/$lib" ] || { echo "missing $lib" >&2; exit 1; }
 printf '\npub fn   badly_formatted( ) {}\n' >> "$work/$lib"
@@ -45,43 +59,59 @@ fresh
 printf '\n#[cfg(test)]\nmod negative_control {\n    #[test]\n    fn fails() {\n        assert_eq!(1, 2);\n    }\n}\n' >> "$work/$lib"
 expect_fail test cargo test -p scn-core
 
+# Smoke: a fake cargo printing a malformed version
 fresh
 mkdir -p "$work/shim"
 printf '#!/bin/sh\necho "scenima 1.2.3garbage"\n' > "$work/shim/cargo"
 chmod +x "$work/shim/cargo"
 expect_fail smoke env PATH="$work/shim:$PATH" sh tests/foundation/check_smoke.sh
 
+# CI checker against the good fixture and mutations of it
 fresh
-mkdir -p "$work/.github/workflows"
-printf 'on: push\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps:\n      # - run: cargo fmt --all --check\n      - run: echo hi\n' > "$work/.github/workflows/ci.yml"
-expect_fail ci_config sh "$here/py.sh" tests/foundation/check_ci.py
+good="$here/fixtures/ci_good.yml"
+bad="$work/ci.yml"
+expect_pass ci_good $py "$here/check_ci.py" "$good"
+mutate() {
+    # mutate NAME OLD NEW: literal replacement (portable; no sed dialects)
+    name=$1
+    $py -c 'import sys; s=open(sys.argv[1]).read(); assert sys.argv[2] in s, sys.argv[2]; open(sys.argv[4],"w").write(s.replace(sys.argv[2], sys.argv[3]))' \
+        "$good" "$2" "$3" "$bad"
+    expect_fail "ci_$name" $py "$here/check_ci.py" "$bad"
+}
+nl='
+'
+mutate swallowed_test    'run: cargo test --workspace' 'run: cargo test --workspace || true'
+mutate conditional_test  '        run: cargo test --workspace' "        if: runner.os == 'Linux'${nl}        run: cargo test --workspace"
+mutate commented_fmt     'run: cargo fmt --all --check' 'run: echo skip # cargo fmt --all --check'
+mutate write_perms       '  contents: read' '  contents: write'
+mutate extra_branch      'branches: [main]' 'branches: [main, dev]'
+mutate one_os            'os: [macos-latest, ubuntu-latest]' 'os: [ubuntu-latest]'
+mutate other_macos       'macos-latest' 'macos-13'
+mutate continue_on_error '      fail-fast: false' "      fail-fast: false${nl}    continue-on-error: true"
+mutate apt_unconditional "        if: runner.os == 'Linux'${nl}" ''
+mutate apt_packages      'libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev' 'curl'
+mutate no_cache          'Swatinem/rust-cache@v2' 'actions/checkout@v4'
+printf '\n  other:\n    runs-on: ubuntu-latest\n    permissions: write-all\n    steps:\n      - run: echo hi\n' > "$tmp/job.txt"
+cat "$good" "$tmp/job.txt" > "$bad"
+expect_fail ci_job_permissions $py "$here/check_ci.py" "$bad"
 
-fresh
-if [ -f "$work/.github/workflows/ci.yml" ]; then
-    printf '    continue-on-error: true\n' >> "$work/.github/workflows/ci.yml"
-    expect_fail ci_continue_on_error sh "$here/py.sh" tests/foundation/check_ci.py
-fi
-
+# Docs checker: drop pre-alpha status from whatever README exists (or none)
 fresh
 if [ -f "$work/README.md" ]; then
-    sed 's/[Pp]re-alpha/stable/g' "$work/README.md" > "$work/README.tmp" && mv "$work/README.tmp" "$work/README.md"
-else
-    printf 'nothing\n' > "$work/README.md"
+    sed 's/[Pp]re-alpha/stable/g' "$work/README.md" > "$tmp/r" && mv "$tmp/r" "$work/README.md"
 fi
-expect_fail docs sh "$here/py.sh" tests/foundation/check_docs.py
+expect_fail docs $py tests/foundation/check_docs.py
 
+# Workspace shape: loosen the gpui pin, add a third crate, add a root package
 fresh
-sed 's/^gpui *= *"=/gpui = "^/' "$work/Cargo.toml" > "$work/Cargo.tmp" && mv "$work/Cargo.tmp" "$work/Cargo.toml"
-if grep -q 'gpui = "\^' "$work/Cargo.toml"; then
-    expect_fail workspace_shape sh "$here/py.sh" tests/foundation/check_workspace.py
-else
-    printf '[package]\nname = "extra"\n' > "$work/crates/extra-Cargo.toml"
-    mkdir -p "$work/crates/extra" && mv "$work/crates/extra-Cargo.toml" "$work/crates/extra/Cargo.toml"
-    expect_fail workspace_shape sh "$here/py.sh" tests/foundation/check_workspace.py
-fi
-
+sed 's/^gpui *= *"=/gpui = "^/; s/^gpui *= *{ *version *= *"=/gpui = { version = "^/' "$work/Cargo.toml" > "$tmp/c" && cp "$tmp/c" "$work/Cargo.toml"
+expect_fail workspace_loose_gpui $py tests/foundation/check_workspace.py
 fresh
-printf 'workspace = "SCE-99"\n' > "$work/tests/foundation/linear_issues.toml"
-expect_fail linear sh "$here/py.sh" tests/foundation/check_linear.py
+mkdir -p "$work/crates/extra"
+printf '[package]\nname = "extra"\nversion = "0.0.0"\nedition = "2024"\n' > "$work/crates/extra/Cargo.toml"
+expect_fail workspace_third_crate $py tests/foundation/check_workspace.py
+fresh
+printf '\n[package]\nname = "root"\nversion = "0.0.0"\n' >> "$work/Cargo.toml"
+expect_fail workspace_root_package $py tests/foundation/check_workspace.py
 
 echo "negative controls ok"

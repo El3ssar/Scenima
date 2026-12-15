@@ -21,8 +21,10 @@ crates = sorted(p.parent.name for p in pathlib.Path("crates").glob("*/Cargo.toml
 if crates != ["scenima", "scn-core"]:
     problems.append(f"expected exactly crates scenima and scn-core, found {crates}")
 members = ws.get("members", [])
-if not (set(members) >= {"crates/scn-core", "crates/scenima"} or "crates/*" in members):
-    problems.append("workspace members do not include both crates")
+if sorted(members) not in (["crates/scenima", "crates/scn-core"], ["crates/*"]):
+    problems.append(f"workspace members must be exactly the two crates, got {members}")
+if "package" in root:
+    problems.append("the root Cargo.toml must not define a [package]")
 
 ws_edition = ws.get("package", {}).get("edition")
 manifests = {}
@@ -45,8 +47,7 @@ if not {"rustfmt", "clippy"} <= set(tc.get("components", [])):
 gpui = ws.get("dependencies", {}).get("gpui")
 version = gpui if isinstance(gpui, str) else (gpui or {}).get("version") if isinstance(gpui, dict) else None
 if not (isinstance(version, str) and re.fullmatch(r"=\d+\.\d+\.\d+.*", version)):
-    if not (isinstance(gpui, dict) and "git" in gpui and "rev" in gpui):
-        problems.append("workspace.dependencies.gpui must be pinned exactly (=x.y.z, or git with rev)")
+    problems.append("workspace.dependencies.gpui must be pinned exactly (=x.y.z)")
 
 
 def uses_gpui(m):
@@ -60,8 +61,8 @@ def uses_gpui(m):
     return False
 
 
-if not uses_gpui(manifests["scenima"]):
-    problems.append("crates/scenima must depend on gpui")
+if manifests["scenima"].get("dependencies", {}).get("gpui") != {"workspace": True}:
+    problems.append("crates/scenima must use gpui = { workspace = true }")
 if uses_gpui(manifests["scn-core"]):
     problems.append("crates/scn-core must not depend on gpui")
 
