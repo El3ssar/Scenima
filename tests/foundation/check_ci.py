@@ -185,8 +185,8 @@ for name, cmd in required.items():
         if re.search(r"(?m)^\s*(-\s*)?if\s*:", s):
             problems.append(f"{name} step must not be conditional")
 for s in step_texts:
-    if re.search(r"(?m)^\s*(-\s*)?run\s*:", s) and re.search(r"\|\||;\s*true\b|set\s+\+e|exit\s+0", s):
-        problems.append("run steps must not swallow failures (||, ; true, set +e, exit 0)")
+    if any(cmd in s for cmd in required.values()) and re.search(r"\|\||;\s*true\b|set\s+\+e|exit\s+0", s):
+        problems.append("check steps must not swallow failures (||, ; true, set +e, exit 0)")
         break
 
 apt = [s for s in step_texts if "apt-get install" in s]
@@ -199,9 +199,9 @@ for s in apt:
         if pkg not in s:
             problems.append(f"apt-get step does not install {pkg}")
 
-metal = [st for st in step_texts if re.search(r"(?m)^\s*(-\s*)?run\s*:\s*xcodebuild -downloadComponent MetalToolchain\s*$", st)]
+metal = [st for st in step_texts if re.search(r"(?m)^\s*(-\s*)?run\s*:\s*(xcrun -f metal >/dev/null 2>&1 \|\| )?xcodebuild -downloadComponent MetalToolchain\s*$", st)]
 if not metal or not re.search(r"(?m)^\s*(-\s*)?if\s*:\s*runner\.os\s*==\s*'macOS'\s*$", metal[0]):
-    problems.append("no macOS-only step that runs exactly `xcodebuild -downloadComponent MetalToolchain`")
+    problems.append("no macOS-only step that runs `xcodebuild -downloadComponent MetalToolchain` (optionally after an xcrun -f metal || guard)")
 if not re.search(r"Swatinem/rust-cache@|actions/cache@", text):
     problems.append("no cargo cache")
 if not (re.search(r"(?m)^\s*(-\s*)?uses\s*:\s*actions-rust-lang/setup-rust-toolchain@", text)

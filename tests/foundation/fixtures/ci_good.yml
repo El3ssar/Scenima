@@ -22,7 +22,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libvulkan-dev libx11-xcb-dev
       - name: Metal toolchain
         if: runner.os == 'macOS'
-        run: xcodebuild -downloadComponent MetalToolchain
+        run: xcrun -f metal >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2

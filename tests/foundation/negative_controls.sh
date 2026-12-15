@@ -94,14 +94,15 @@ mutate continue_on_error '      fail-fast: false' "      fail-fast: false${nl}  
 mutate apt_unconditional "        if: runner.os == 'Linux'${nl}" ''
 mutate apt_packages      'libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev' 'curl'
 mutate no_cache          'Swatinem/rust-cache@v2' 'actions/checkout@v4'
-mutate no_metal          'run: xcodebuild -downloadComponent MetalToolchain' 'run: echo skip'
+mutate no_metal          'run: xcrun -f metal >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain' 'run: echo skip'
 mutate job_if            '    runs-on: ${{ matrix.os }}' "    if: false${nl}    runs-on: \${{ matrix.os }}"
 mutate matrix_include    '        os: [macos-latest, ubuntu-latest]' "        os: [macos-latest, ubuntu-latest]${nl}        exclude:${nl}          - os: macos-latest"
 mutate paths_filter      '  pull_request:' "  pull_request:${nl}    paths: [docs/**]"
-mutate push_types        '    branches: [main]' "    branches: [main]${nl}    paths-ignore: ['**']"
+mutate push_paths_ignore        '    branches: [main]' "    branches: [main]${nl}    paths-ignore: ['**']"
 mutate shell_override    '      - name: Test' "      - name: Test${nl}        shell: bash"
 mutate workdir_override  '      - name: Clippy' "      - name: Clippy${nl}        working-directory: nowhere"
 mutate defaults_override 'jobs:' "defaults:${nl}  run:${nl}    shell: bash${nl}jobs:"
+mutate pr_types          '  pull_request:' "  pull_request:${nl}    types: [closed]"
 mutate extra_trigger     '  pull_request:' "  pull_request:${nl}  workflow_dispatch:"
 printf '\n  other:\n    runs-on: ubuntu-latest\n    permissions: write-all\n    steps:\n      - run: echo hi\n' > "$tmp/job.txt"
 cat "$good" "$tmp/job.txt" > "$bad"
