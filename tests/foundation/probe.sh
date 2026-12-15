@@ -7,3 +7,7 @@ git --version
 cargo --version
 cargo fmt --version
 cargo clippy --version
+if [ "$(uname -s)" = Darwin ]; then
+    # gpui compiles Metal shaders at build time: full Xcode with the Metal toolchain is required.
+    xcrun -f metal
+fi

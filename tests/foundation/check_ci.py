@@ -169,7 +169,8 @@ for s in apt:
 
 if not re.search(r"Swatinem/rust-cache@|actions/cache@", text):
     problems.append("no cargo cache")
-if not re.search(r"actions-rust-lang/setup-rust-toolchain@|rustup show", text):
+if not (re.search(r"(?m)^\s*(-\s*)?uses\s*:\s*actions-rust-lang/setup-rust-toolchain@", text)
+        or re.search(r"(?m)^\s*(-\s*)?run\s*:\s*rustup (show|toolchain install)\s*$", text)):
     problems.append("toolchain is not taken from rust-toolchain.toml (use rustup show or setup-rust-toolchain)")
 if re.search(r"nightly", text):
     problems.append("nightly is not allowed")

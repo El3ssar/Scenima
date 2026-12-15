@@ -98,7 +98,7 @@ expect_fail ci_job_permissions $py "$here/check_ci.py" "$bad"
 # Docs checker: drop pre-alpha status from whatever README exists (or none)
 fresh
 if [ -f "$work/README.md" ]; then
-    sed 's/[Pp]re-alpha/stable/g' "$work/README.md" > "$tmp/r" && mv "$tmp/r" "$work/README.md"
+    $py -c 'import re,sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(re.sub(r"(?i)pre-alpha","stable",s))' "$work/README.md"
 fi
 expect_fail docs $py tests/foundation/check_docs.py
 
@@ -113,5 +113,11 @@ expect_fail workspace_third_crate $py tests/foundation/check_workspace.py
 fresh
 printf '\n[package]\nname = "root"\nversion = "0.0.0"\n' >> "$work/Cargo.toml"
 expect_fail workspace_root_package $py tests/foundation/check_workspace.py
+
+# Linear evidence: incomplete map must fail
+fresh
+printf 'workspace = "SCE-99"\n' > "$work/tests/foundation/linear_issues.toml"
+mkdir -p "$work/.milestone" && cp "$root/.milestone/plan.toml" "$work/.milestone/plan.toml"
+expect_fail linear $py tests/foundation/check_linear.py
 
 echo "negative controls ok"

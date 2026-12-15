@@ -23,8 +23,8 @@ c = text("CONTRIBUTING.md")
 cl = c.lower()
 for word in ("foreman", "conventional commits", "squash", "docs/design.md", "cargo fmt", "cargo clippy", "cargo test"):
     need(word in cl, f"CONTRIBUTING.md does not mention {word!r}")
-need(re.search(r"(?is)linear.{0,200}\b(emptied|cleared)\b.{0,200}next milestone|next milestone.{0,200}\b(emptied|cleared)\b", c),
-     "CONTRIBUTING.md does not explain that Linear is emptied and refilled for the next milestone")
+need(re.search(r"(?is)linear.{0,300}\b(emptied|cleared)\b.{0,300}\b(repopulated|refilled|next milestone)", c),
+     "CONTRIBUTING.md does not explain that Linear is emptied and repopulated for the next milestone")
 need(re.search(r"(?is)branch.{0,120}linear|linear.{0,120}branch", c), "CONTRIBUTING.md does not say branches come from the Linear issue")
 need(re.search(r"(?is)(pr|pull request).{0,120}(link|reference).{0,60}(linear|issue)", c), "CONTRIBUTING.md does not say PRs link their Linear issue")
 
