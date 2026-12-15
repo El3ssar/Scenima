@@ -104,7 +104,7 @@ expect_fail docs $py tests/foundation/check_docs.py
 
 # Workspace shape: loosen the gpui pin, add a third crate, add a root package
 fresh
-sed 's/^gpui *= *"=/gpui = "^/; s/^gpui *= *{ *version *= *"=/gpui = { version = "^/' "$work/Cargo.toml" > "$tmp/c" && cp "$tmp/c" "$work/Cargo.toml"
+$py -c 'import re,sys; p=sys.argv[1]; s=open(p).read(); t=re.sub(r"(?m)^(\s*(gpui\s*=\s*\{?[^\n]*?|version\s*=\s*))\"=", r"\1" + chr(34) + "^", s); assert t != s, "no exact gpui pin found"; open(p,"w").write(t)' "$work/Cargo.toml"
 expect_fail workspace_loose_gpui $py tests/foundation/check_workspace.py
 fresh
 mkdir -p "$work/crates/extra"
