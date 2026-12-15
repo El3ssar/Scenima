@@ -20,6 +20,9 @@ jobs:
       - name: Install Linux packages
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libvulkan-dev libx11-xcb-dev
+      - name: Metal toolchain
+        if: runner.os == 'macOS'
+        run: xcodebuild -downloadComponent MetalToolchain
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2

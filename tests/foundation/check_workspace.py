@@ -21,7 +21,7 @@ crates = sorted(p.parent.name for p in pathlib.Path("crates").glob("*/Cargo.toml
 if crates != ["scenima", "scn-core"]:
     problems.append(f"expected exactly crates scenima and scn-core, found {crates}")
 members = ws.get("members", [])
-if sorted(members) not in (["crates/scenima", "crates/scn-core"], ["crates/*"]):
+if sorted(members) != ["crates/scenima", "crates/scn-core"]:
     problems.append(f"workspace members must be exactly the two crates, got {members}")
 if "package" in root:
     problems.append("the root Cargo.toml must not define a [package]")

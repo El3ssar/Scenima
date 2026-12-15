@@ -45,9 +45,12 @@ expect_pass() {
 
 lib=crates/scn-core/src/lib.rs
 
-# Cargo gates
+# Cargo gates: the unmodified copy must pass first (positive control)
 fresh
 [ -f "$work/$lib" ] || { echo "missing $lib" >&2; exit 1; }
+expect_pass fmt_clean cargo fmt --all --check
+expect_pass clippy_clean cargo clippy -p scn-core --all-targets -- -D warnings
+expect_pass test_clean cargo test -p scn-core
 printf '\npub fn   badly_formatted( ) {}\n' >> "$work/$lib"
 expect_fail fmt cargo fmt --all --check
 
@@ -91,9 +94,21 @@ mutate continue_on_error '      fail-fast: false' "      fail-fast: false${nl}  
 mutate apt_unconditional "        if: runner.os == 'Linux'${nl}" ''
 mutate apt_packages      'libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev' 'curl'
 mutate no_cache          'Swatinem/rust-cache@v2' 'actions/checkout@v4'
+mutate no_metal          'run: xcodebuild -downloadComponent MetalToolchain' 'run: echo skip'
+mutate job_if            '    runs-on: ${{ matrix.os }}' "    if: false${nl}    runs-on: \${{ matrix.os }}"
+mutate matrix_include    '        os: [macos-latest, ubuntu-latest]' "        os: [macos-latest, ubuntu-latest]${nl}        exclude:${nl}          - os: macos-latest"
+mutate paths_filter      '  pull_request:' "  pull_request:${nl}    paths: [docs/**]"
+mutate push_types        '    branches: [main]' "    branches: [main]${nl}    paths-ignore: ['**']"
+mutate shell_override    '      - name: Test' "      - name: Test${nl}        shell: bash"
+mutate workdir_override  '      - name: Clippy' "      - name: Clippy${nl}        working-directory: nowhere"
+mutate defaults_override 'jobs:' "defaults:${nl}  run:${nl}    shell: bash${nl}jobs:"
+mutate extra_trigger     '  pull_request:' "  pull_request:${nl}  workflow_dispatch:"
 printf '\n  other:\n    runs-on: ubuntu-latest\n    permissions: write-all\n    steps:\n      - run: echo hi\n' > "$tmp/job.txt"
 cat "$good" "$tmp/job.txt" > "$bad"
 expect_fail ci_job_permissions $py "$here/check_ci.py" "$bad"
+printf '\n  second:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo test --workspace\n' > "$tmp/job2.txt"
+cat "$good" "$tmp/job2.txt" > "$bad"
+expect_fail ci_second_job $py "$here/check_ci.py" "$bad"
 
 # Docs checker: drop pre-alpha status from whatever README exists (or none)
 fresh
@@ -101,6 +116,11 @@ if [ -f "$work/README.md" ]; then
     $py -c 'import re,sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(re.sub(r"(?i)pre-alpha","stable",s))' "$work/README.md"
 fi
 expect_fail docs $py tests/foundation/check_docs.py
+fresh
+if [ -f "$work/CONTRIBUTING.md" ]; then
+    $py -c 'import re,sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(re.sub(r"(?i)\b(links?|linking|references?|referencing)\b","mentions",s))' "$work/CONTRIBUTING.md"
+fi
+expect_fail docs_pr_link $py tests/foundation/check_docs.py
 
 # Workspace shape: loosen the gpui pin, add a third crate, add a root package
 fresh

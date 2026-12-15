@@ -98,6 +98,38 @@ else:
         if branches != ["main"]:
             problems.append(f"push branches must be exactly [main], got {branches}")
 
+# Trigger filters: push may only have branches; pull_request has no filters
+if on_line is not None:
+    for trig in ("push", "pull_request"):
+        t_line, t_body = find(trig, within=on_body)
+        if t_line is None:
+            continue
+        keys = [re.match(r"^\s*([\w-]+)\s*:", l).group(1) for l in t_body
+                if re.match(r"^\s*[\w-]+\s*:", l) and ind(l) == min(ind(x) for x in t_body)] if t_body else []
+        allowed = ["branches"] if trig == "push" else []
+        if value(t_line) not in ("", "{}") or any(k not in allowed for k in keys):
+            problems.append(f"{trig} trigger may not have filters other than {allowed or 'none'}")
+    other = [re.match(r"^\s*([\w-]+)", l).group(1) for l in on_body
+             if on_body and ind(l) == min(ind(x) for x in on_body)]
+    if sorted(other) != ["pull_request", "push"]:
+        problems.append(f"triggers must be exactly push and pull_request, got {other}")
+
+# Exactly one job, holding everything; no overrides
+j_line, j_body = find("jobs", level=0)
+jobs = []
+if j_body:
+    jl = min(ind(l) for l in j_body)
+    jobs = [l.strip().rstrip(":") for l in j_body if ind(l) == jl]
+    job_keys = [re.match(r"^\s*([\w-]+)\s*:", l).group(1) for l in j_body
+                if ind(l) == jl + 2 and re.match(r"^\s*[\w-]+\s*:", l)]
+    if "if" in job_keys:
+        problems.append("the job must not be conditional")
+if len(jobs) != 1:
+    problems.append(f"exactly one job is required, got {jobs}")
+for bad in ("include", "exclude", "defaults", "shell", "working-directory", "paths", "paths-ignore", "branches-ignore", "types"):
+    if re.search(rf"(?m)^\s*(-\s*)?{bad}\s*:", text):
+        problems.append(f"'{bad}' is not allowed")
+
 # Permissions: every permissions block must be exactly contents: read
 perm_lines = [i for i, l in enumerate(lines) if re.match(r"^\s*permissions\s*:", l)]
 if not any(ind(lines[i]) == 0 for i in perm_lines):
@@ -167,6 +199,9 @@ for s in apt:
         if pkg not in s:
             problems.append(f"apt-get step does not install {pkg}")
 
+metal = [st for st in step_texts if re.search(r"(?m)^\s*(-\s*)?run\s*:\s*xcodebuild -downloadComponent MetalToolchain\s*$", st)]
+if not metal or not re.search(r"(?m)^\s*(-\s*)?if\s*:\s*runner\.os\s*==\s*'macOS'\s*$", metal[0]):
+    problems.append("no macOS-only step that runs exactly `xcodebuild -downloadComponent MetalToolchain`")
 if not re.search(r"Swatinem/rust-cache@|actions/cache@", text):
     problems.append("no cargo cache")
 if not (re.search(r"(?m)^\s*(-\s*)?uses\s*:\s*actions-rust-lang/setup-rust-toolchain@", text)

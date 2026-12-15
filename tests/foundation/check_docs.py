@@ -25,8 +25,8 @@ for word in ("foreman", "conventional commits", "squash", "docs/design.md", "car
     need(word in cl, f"CONTRIBUTING.md does not mention {word!r}")
 need(re.search(r"(?is)linear.{0,300}\b(emptied|cleared)\b.{0,300}\b(repopulated|refilled|next milestone)", c),
      "CONTRIBUTING.md does not explain that Linear is emptied and repopulated for the next milestone")
-need(re.search(r"(?is)branch.{0,120}linear|linear.{0,120}branch", c), "CONTRIBUTING.md does not say branches come from the Linear issue")
-need(re.search(r"(?is)(pr|pull request).{0,120}(link|reference).{0,60}(linear|issue)", c), "CONTRIBUTING.md does not say PRs link their Linear issue")
+need(re.search(r"(?is)\bbranch(es)?\b.{0,200}\blinear\b|\blinear\b.{0,200}\bbranch(es)?\b", c), "CONTRIBUTING.md does not say branches come from the Linear issue")
+need(re.search(r"(?is)(\bPRs?\b|\bpull requests?\b).{0,150}\b(links?|linking|references?|referencing)\b.{0,80}\b(linear|issues?)\b", c), "CONTRIBUTING.md does not say PRs link their Linear issue")
 
 t = text(".github/pull_request_template.md")
 for section in ("summary", "linear", "check", "design"):
