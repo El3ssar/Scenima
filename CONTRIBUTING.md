@@ -12,6 +12,24 @@ Choose a Linear issue and create a short-lived branch from trunk. Use the
 branch name suggested by the Linear issue. Keep changes within the paths
 listed in the task's `owns` field.
 
+## Linear from an agent session
+
+`.mcp.json` registers one project MCP server, `linear-scenima`, which points at
+Linear's hosted MCP endpoint (`https://mcp.linear.app/mcp`). It is meant for
+interactive agent sessions such as Claude Code:
+
+- Nothing connects until you approve the server in your client and sign in to
+  Linear with OAuth. Use the Scenima workspace, not another one.
+- Once authorised, the server can read and write issues with your Linear
+  permissions.
+- Agents must not create, edit or delete Linear issues without your explicit
+  confirmation in the session.
+- Foreman workers don't get Linear access. They run without your interactive
+  sign-in.
+
+If you don't want it, decline the server when your client asks, or remove it
+from your local client settings.
+
 ## Make the change
 
 Read [docs/design.md](docs/design.md) before changing behaviour. It holds the

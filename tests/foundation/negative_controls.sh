@@ -103,6 +103,12 @@ mutate shell_override    '      - name: Test' "      - name: Test${nl}        sh
 mutate workdir_override  '      - name: Clippy' "      - name: Clippy${nl}        working-directory: nowhere"
 mutate defaults_override 'jobs:' "defaults:${nl}  run:${nl}    shell: bash${nl}jobs:"
 mutate pr_types          '  pull_request:' "  pull_request:${nl}    types: [closed]"
+mutate quoted_if         '        run: cargo test --workspace' "        \"if\": runner.os == 'Linux'${nl}        run: cargo test --workspace"
+mutate quoted_job_if     '    runs-on: ${{ matrix.os }}' "    'if': false${nl}    runs-on: \${{ matrix.os }}"
+mutate decoy_os          'os: [macos-latest, ubuntu-latest]' "os: [ubuntu-latest]${nl}      x-decoy:${nl}        os: [macos-latest, ubuntu-latest]"
+# A top-level decoy os key with both platforms must not hide a one-platform matrix
+$py -c 'import sys; s=open(sys.argv[1]).read(); s=s.replace("os: [macos-latest, ubuntu-latest]","os: [ubuntu-latest]"); s=s.replace("name: CI","name: CI\nx-meta:\n  os: [macos-latest, ubuntu-latest]",1); open(sys.argv[2],"w").write(s)' "$good" "$bad"
+expect_fail ci_decoy_os_top $py "$here/check_ci.py" "$bad"
 mutate extra_trigger     '  pull_request:' "  pull_request:${nl}  workflow_dispatch:"
 printf '\n  other:\n    runs-on: ubuntu-latest\n    permissions: write-all\n    steps:\n      - run: echo hi\n' > "$tmp/job.txt"
 cat "$good" "$tmp/job.txt" > "$bad"

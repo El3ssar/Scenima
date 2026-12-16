@@ -22,7 +22,9 @@ def strip(line):
         elif c == "#" and (i == 0 or line[i - 1].isspace()):
             break
         out.append(c)
-    return "".join(out).rstrip()
+    line = "".join(out).rstrip()
+    # YAML treats a quoted key like "if": the same as if:, so unquote keys before checking.
+    return re.sub(r"""^(\s*(?:-\s*)?)(["'])([^"']+)\2(\s*:)""", r"\1\3\4", line)
 
 
 raw = path.read_text(encoding="utf-8")
@@ -120,8 +122,10 @@ jobs = []
 if j_body:
     jl = min(ind(l) for l in j_body)
     jobs = [l.strip().rstrip(":") for l in j_body if ind(l) == jl]
-    job_keys = [re.match(r"^\s*([\w-]+)\s*:", l).group(1) for l in j_body
-                if ind(l) == jl + 2 and re.match(r"^\s*[\w-]+\s*:", l)]
+    job_body = _children_in(j_body, 0)
+    kl = min((ind(l) for l in job_body), default=jl + 2)
+    job_keys = [re.match(r"^\s*([\w-]+)\s*:", l).group(1) for l in job_body
+                if ind(l) == kl and re.match(r"^\s*[\w-]+\s*:", l)]
     if "if" in job_keys:
         problems.append("the job must not be conditional")
 if len(jobs) != 1:
@@ -144,13 +148,16 @@ for i in perm_lines:
 if "continue-on-error" in text:
     problems.append("continue-on-error is not allowed")
 
-# Matrix
-os_line, os_body = find("os")
-oses = None
+# Matrix: os must come from the job's strategy.matrix, not from any other os key
+oses, os_line = None, None
+if j_body and len(jobs) == 1:
+    _, strategy = find("strategy", within=job_body)
+    _, matrix = find("matrix", within=strategy) if strategy else (None, None)
+    os_line, os_body = find("os", within=matrix) if matrix else (None, None)
 if os_line is not None:
     oses = flow_list(value(os_line)) if value(os_line) else seq(os_body)
 if sorted(oses or []) != ["macos-latest", "ubuntu-latest"]:
-    problems.append(f"matrix os must be exactly macos-latest and ubuntu-latest, got {oses}")
+    problems.append(f"strategy.matrix.os must be exactly macos-latest and ubuntu-latest, got {oses}")
 if not re.search(r"(?m)^\s*runs-on\s*:\s*\$\{\{\s*matrix\.os\s*\}\}\s*$", text):
     problems.append("job must run on ${{ matrix.os }}")
 
