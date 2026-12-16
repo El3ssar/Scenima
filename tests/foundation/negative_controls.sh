@@ -105,7 +105,11 @@ mutate defaults_override 'jobs:' "defaults:${nl}  run:${nl}    shell: bash${nl}j
 mutate pr_types          '  pull_request:' "  pull_request:${nl}    types: [closed]"
 mutate quoted_if         '        run: cargo test --workspace' "        \"if\": runner.os == 'Linux'${nl}        run: cargo test --workspace"
 mutate quoted_job_if     '    runs-on: ${{ matrix.os }}' "    'if': false${nl}    runs-on: \${{ matrix.os }}"
-mutate decoy_os          'os: [macos-latest, ubuntu-latest]' "os: [ubuntu-latest]${nl}      x-decoy:${nl}        os: [macos-latest, ubuntu-latest]"
+mutate decoy_os          "      matrix:${nl}        os: [macos-latest, ubuntu-latest]" "      x-decoy:${nl}        matrix:${nl}          os: [macos-latest, ubuntu-latest]${nl}      matrix:${nl}        os: [ubuntu-latest]"
+mutate decoy_os_block    "    strategy:${nl}      fail-fast: false${nl}      matrix:${nl}        os: [macos-latest, ubuntu-latest]" "    x-notes: |${nl}      strategy:${nl}        matrix:${nl}          os: [macos-latest, ubuntu-latest]${nl}    strategy:${nl}      fail-fast: false${nl}      matrix:${nl}        os: [ubuntu-latest]"
+# Positive control: quoted key-like text inside a block scalar is not a key
+$py -c 'import sys; s=open(sys.argv[1]).read(); old="      - name: Test\n"; assert old in s; open(sys.argv[2],"w").write(s.replace(old, "      - name: |\n          \"if\": example text\n", 1))' "$good" "$bad"
+expect_pass ci_block_scalar_text $py "$here/check_ci.py" "$bad"
 # A top-level decoy os key with both platforms must not hide a one-platform matrix
 $py -c 'import sys; s=open(sys.argv[1]).read(); s=s.replace("os: [macos-latest, ubuntu-latest]","os: [ubuntu-latest]"); s=s.replace("name: CI","name: CI\nx-meta:\n  os: [macos-latest, ubuntu-latest]",1); open(sys.argv[2],"w").write(s)' "$good" "$bad"
 expect_fail ci_decoy_os_top $py "$here/check_ci.py" "$bad"

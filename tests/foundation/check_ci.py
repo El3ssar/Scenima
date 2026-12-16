@@ -30,7 +30,25 @@ def strip(line):
 raw = path.read_text(encoding="utf-8")
 if "\t" in raw:
     sys.exit("tabs are not allowed in ci.yml")
-lines = [l for l in (strip(x) for x in raw.splitlines()) if l.strip()]
+# Structural lines only: block-scalar contents (after `key: |` or `key: >`) are text, not keys,
+# so they are dropped before any key lookup.
+lines, block_indent = [], None
+for raw_line in raw.splitlines():
+    if not raw_line.strip():
+        continue
+    indent = len(raw_line) - len(raw_line.lstrip(" "))
+    if block_indent is not None:
+        if indent > block_indent:
+            continue
+        block_indent = None
+    line = strip(raw_line)
+    if not line.strip():
+        continue
+    lines.append(line)
+    if re.search(r":\s*[|>][+-]?\d*\s*$", line):
+        # Content must be indented past the key itself; for `- key: |` that is past the dash.
+        dash = re.match(r"^\s*-\s+", line)
+        block_indent = len(dash.group(0)) if dash else indent
 text = "\n".join(lines)
 
 
@@ -64,6 +82,17 @@ def _children_in(src, i):
             break
         out.append(l)
     return out
+
+
+def direct(body, key):
+    """The child block of `key` among the direct keys of body (its shallowest lines), else None."""
+    if not body:
+        return None
+    level = min(ind(l) for l in body)
+    for i, l in enumerate(body):
+        if ind(l) == level and re.match(rf"^\s*{re.escape(key)}\s*:", l):
+            return _children_in(body, i)
+    return None
 
 
 def value(l):
@@ -151,9 +180,13 @@ if "continue-on-error" in text:
 # Matrix: os must come from the job's strategy.matrix, not from any other os key
 oses, os_line = None, None
 if j_body and len(jobs) == 1:
-    _, strategy = find("strategy", within=job_body)
-    _, matrix = find("matrix", within=strategy) if strategy else (None, None)
-    os_line, os_body = find("os", within=matrix) if matrix else (None, None)
+    matrix = direct(direct(job_body, "strategy"), "matrix")
+    if matrix:
+        level = min(ind(l) for l in matrix)
+        for i, l in enumerate(matrix):
+            if ind(l) == level and re.match(r"^\s*os\s*:", l):
+                os_line, os_body = l, _children_in(matrix, i)
+                break
 if os_line is not None:
     oses = flow_list(value(os_line)) if value(os_line) else seq(os_body)
 if sorted(oses or []) != ["macos-latest", "ubuntu-latest"]:
