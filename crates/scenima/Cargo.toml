@@ -1,0 +1,9 @@
+[package]
+name = "scenima"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gpui = { workspace = true }
+gpui_platform = { workspace = true }
+scn-core = { path = "../scn-core" }

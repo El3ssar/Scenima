@@ -1,0 +1,6 @@
+# Linear issues for this milestone (team SCE, project "foundation", P-SCE-11).
+# Evidence for F2: each Foreman task has its Linear issue. PRs and branches referencing
+# these issues are verified by the owner at publication; Foreman never publishes.
+workspace = "SCE-99"
+docs = "SCE-100"
+# SCE-101 (CI workflow) was delivered during planning: .github/workflows/ci.yml is a protected plan file.

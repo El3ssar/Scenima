@@ -1,0 +1,4 @@
+[package]
+name = "scn-core"
+version.workspace = true
+edition.workspace = true

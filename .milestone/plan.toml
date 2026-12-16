@@ -1,0 +1,99 @@
+id = "foundation"
+# .mcp.json (Linear MCP) is for the owners' interactive sessions; no task needs it, and it needs an interactive OAuth login, so workers have no Linear access.
+goal = "A Cargo workspace two people and their agents can build, test and review on macOS and Linux."
+acceptance = ["fmt", "clippy", "test", "smoke", "workspace_shape", "ci_config", "docs", "linear", "negative"]
+protected = [
+  ".github/workflows/ci.yml",
+  "tests/foundation/check_ci.py",
+  "tests/foundation/check_docs.py",
+  "tests/foundation/check_smoke.sh",
+  "tests/foundation/negative_controls.sh",
+  "tests/foundation/check_workspace.py",
+  "tests/foundation/fixtures/ci_good.yml",
+  "tests/foundation/linear_issues.toml",
+  "tests/foundation/check_linear.py",
+  "tests/foundation/py.sh",
+  "tests/foundation/probe.sh",
+  "docs/design.md",
+  "AGENTS.md",
+]
+
+[checks]
+fmt = ["cargo", "fmt", "--all", "--check"]
+clippy = ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
+test = ["cargo", "test", "--workspace"]
+smoke = ["sh", "tests/foundation/check_smoke.sh"]
+workspace_shape = ["sh", "tests/foundation/py.sh", "tests/foundation/check_workspace.py"]
+ci_config = ["sh", "tests/foundation/py.sh", "tests/foundation/check_ci.py"]
+docs = ["sh", "tests/foundation/py.sh", "tests/foundation/check_docs.py"]
+linear = ["sh", "tests/foundation/py.sh", "tests/foundation/check_linear.py"]
+negative = ["sh", "tests/foundation/negative_controls.sh"]
+
+[readiness]
+probe = ["sh", "tests/foundation/probe.sh"]
+inputs = [
+  "tests/foundation/probe.sh",
+  "tests/foundation/py.sh",
+  "tests/foundation/check_smoke.sh",
+  "tests/foundation/negative_controls.sh",
+  "tests/foundation/check_ci.py",
+  "tests/foundation/check_docs.py",
+  "tests/foundation/check_workspace.py",
+  "tests/foundation/check_linear.py",
+  "tests/foundation/fixtures/ci_good.yml",
+]
+remedy = "Install Rust with rustup (stable, with rustfmt and clippy), git, Python 3.11 or newer, and on macOS full Xcode with the Metal toolchain (xcodebuild -downloadComponent MetalToolchain if xcrun -f metal fails), then rerun. Note: once rust-toolchain.toml exists, rustup may download the pinned toolchain over the network on first use, and cargo downloads crates (gpui and dependencies) into the user's cargo cache."
+
+[execution]
+parallel = 1
+independent = ["ci_config", "docs", "linear"]
+
+[[tasks]]
+id = "workspace"
+goal = """Create a minimal Cargo workspace (edition 2024, stable toolchain pinned in rust-toolchain.toml) with two crates.
+crates/scn-core: a library with one public function and a unit test.
+crates/scenima: the app binary. With --version it prints 'scenima <semver>' and exits without opening a window. Without arguments it opens one GPUI window titled Scenima (owner check: run it once by hand; not automated).
+Workspace members are exactly ["crates/scn-core", "crates/scenima"] (no globs); no root [package]. Pin gpui exactly as gpui = "=x.y.z" under [workspace.dependencies], and in crates/scenima write gpui = { workspace = true }; scn-core must not depend on gpui. rust-toolchain.toml sets a stable channel with components ["rustfmt", "clippy"]. Commit Cargo.lock.
+Must pass fmt, clippy -D warnings and tests on macOS. Do not add other crates."""
+checks = ["fmt", "clippy", "test", "smoke", "workspace_shape", "negative"]
+after = ["docs"]
+owns = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "rust-toolchain.toml",
+  "crates/scn-core/Cargo.toml",
+  "crates/scn-core/src/lib.rs",
+  "crates/scenima/Cargo.toml",
+  "crates/scenima/src/main.rs",
+]
+context = ["docs/design.md", "AGENTS.md"]
+
+[[tasks]]
+id = "docs"
+goal = """Write the contribution docs.
+CONTRIBUTING.md: how work flows (Foreman milestone Q&A and plan, then its tasks go to Linear; when a milestone completes, Linear is emptied and repopulated with the next milestone's tasks), branches named from the Linear issue, PRs linking the issue, squash merges, Conventional Commits, the local checks (cargo fmt, cargo clippy, cargo test), and that docs/design.md holds the current design only.
+.github/pull_request_template.md: summary, Linear issue, checks run, design change (if any).
+LICENSE-APACHE (full Apache-2.0 text) and LICENSE-MIT (MIT text, copyright the Scenima contributors).
+README.md: one-paragraph pitch that mentions Manim, pre-alpha status, build from source (cargo run -p scenima), links to docs/design.md and CONTRIBUTING.md, dual Apache-2.0/MIT licence."""
+checks = ["docs"]
+owns = [
+  "CONTRIBUTING.md",
+  ".github/pull_request_template.md",
+  "LICENSE-APACHE",
+  "LICENSE-MIT",
+  "README.md",
+]
+context = ["docs/design.md", "AGENTS.md"]
+
+# F1: .github/workflows/ci.yml was written during planning from the agreed spec and is protected;
+# ci_config validates it. F1 owner check (Daniel): the first hosted CI run on push passes on macOS and Linux.
+[coverage.F1]
+tasks = ["workspace"]
+acceptance = ["fmt", "clippy", "test", "smoke", "workspace_shape", "ci_config", "negative"]
+
+# F2: the `linear` check only validates the recorded task-to-issue map in tests/foundation/linear_issues.toml.
+# That the issues exist in Linear is owner evidence (created by the coordinator before the run), not an automated check.
+# F2 owner check (Daniel): the milestone's PRs link those issues.
+[coverage.F2]
+tasks = ["docs"]
+acceptance = ["docs", "linear"]
