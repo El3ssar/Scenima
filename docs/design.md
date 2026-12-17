@@ -59,7 +59,7 @@ Raw Manim is allowed anywhere, through `custom(...)` or plain code.
 
 *Why:* there is only one truth, so nothing can drift, and the worst case is "less editable", never "wrong". A structured slide language is far easier to read and patch than free-form Manim. The owner already uses this structure.
 
-*Status:* recommended. The owner confirms it when the editing milestone starts. The risk-spikes milestone measures the tiers on the defense deck and on the Manim CE gallery.
+*Status:* recommended, and the reader spike backs it (`docs/spikes/s1-reader.md`). Of the defense deck's 1,609 slide statements, 61% are literal vocabulary, 14% computed and 24% locked, so 76% are editable. The Manim CE gallery reaches 57%, so the structured slide language matters. Half of the locked statements are assignments, mostly tuple assignments, and most of the rest are the deck's own drawing helpers. So the locked tier shrinks fastest by supporting assignments first and moving repeated helpers into extensions (D15). The owner confirms D1 when the editing milestone starts.
 
 ### D2 · Everything that affects the slide lives in the code
 
@@ -105,7 +105,8 @@ The app bundles `uv`. On first run it installs a pinned CPython and pinned Manim
 
 - TeX is optional: the app uses the system TeX, or offers to download TinyTeX.
 - Advanced users can point Scenima at their own environment.
-- Workers form a pool and speak JSON-RPC over stdio. Cancellation is cooperative first, then a hard kill.
+- Workers form a pool and speak JSON-RPC over stdio. Cancellation is cooperative first, then a hard kill. Every request has a deadline, after which the worker is killed and replaced. A slide that never returns must not freeze the app.
+- Measured in the worker spike (`docs/spikes/s3-worker.md`): a cold worker takes about 2.6 s to its first frame, and a warm one renders the frame at a step in about 60 ms, without rendering video.
 
 *Why:* a Manim crash never takes down the app, and there is no PyO3 packaging.
 
@@ -117,12 +118,17 @@ The clip format is fixed: H.264 `yuv420p` with `+faststart`, in draft and final 
 
 ### D9 · Playback in GPUI
 
-Clips are decoded into GPUI frames, with gapless step changes and scrubbing. The decoder is chosen by the risk-spikes milestone: the platform decoder (AVFoundation or GStreamer) or a minimal LGPL FFmpeg build.
+Clips are decoded into GPUI frames, with gapless step changes and scrubbing.
+
+- **macOS:** AVFoundation. It needs no bundled codecs.
+- **Linux:** FFmpeg as replaceable, dynamically linked LGPL libraries, built without GPL or non-free parts. Pacing on Linux hardware is checked before release.
+
+The decode spike (`docs/spikes/s4-decode.md`) measured both at 1080p60 on macOS. Each decoded far faster than real time, showed no late frames, and dropped at most a few frames in 5 s. The deck itself renders at 30 fps. Homebrew's FFmpeg is a GPL build, so it is only for local testing.
 
 ### D10 · App stack
 
 - **UI.** Rust with GPUI and gpui-component, pinned exactly and imported in a single UI crate. The UI is dark-first and built on our own design tokens.
-- **Code editor.** gpui-component's editor. If it can't take programmatic patches cleanly, heavy code editing falls back to external editors with a file watcher.
+- **Code editor.** gpui-component's editor. The editor spike (`docs/spikes/s2-editor.md`) showed that it takes programmatic patches as one undo step and keeps the cursor. Its own undo history doesn't restore the author's cursor after an agent edit, so Scenima keeps its own edit history over it (D12).
 - **Crates.** The workspace starts minimal, and crates are added when a milestone needs them.
 - **Engineering conventions.** `thiserror` in libraries, `anyhow` in the app, `tracing` for logs, and secrets never logged.
 
@@ -136,7 +142,7 @@ Clips are decoded into GPUI frames, with gapless step changes and scrubbing. The
 
 ### D12 · AI: one tool surface, three ways in
 
-Scenima defines its deck tools once: read, add, edit, steps, theme and render. Each agent turn runs as one transaction, so it is one undo step with a change summary. The tools are offered three ways:
+Scenima defines its deck tools once: read, add, edit, steps, theme and render. Each agent turn runs as one transaction, so it is one undo step with a change summary. Undo and redo go through Scenima's own edit history, which restores the author's selection. The editor's built-in history doesn't do that. The tools are offered three ways:
 
 1. **Built-in chat**, with API keys for any provider (through `genai`) or a local OpenAI-compatible endpoint. Keys are stored in the OS keychain.
 2. **Your own Claude Code or Codex**, launched by Scenima with its MCP server attached. This is how subscriptions are used.
@@ -174,6 +180,5 @@ The owner's thesis defense deck (about 49 slides and 144 clicks, originally buil
 ## Open questions
 
 - **D1:** confirm that code is canonical, after the reader spike measures the tiers.
-- **D9:** the decoder choice.
 - **Brand:** name assets, icon and app ID. Needed by the release milestone.
 - **Repo:** whether to move the repo into a GitHub organisation. Needed by the release milestone.
