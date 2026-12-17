@@ -15,7 +15,7 @@ This document describes the **current** design only. When a decision changes, re
 
 - **Authoring:** text, LaTeX, shapes and any Manim object; images, video, plots, code blocks, lists and tables.
 - **Editing:** a canvas, an inspector, an in-app code editor, plus edits from external editors and agents.
-- **Animation:** click steps, a per-step timeline, loop steps, reverse playback on "back", and carry-over between slides.
+- **Animation:** click steps, a per-step timeline, loop steps, "back" to the previous step's last frame, and carry-over between slides.
 - **Look:** deck themes built from tokens, a template gallery, and an outstanding app UI in dark and light.
 - **Presenting:** a speaker view, clicker support and rehearsal timing. A present-ready `.scn` plays without Python.
 - **Safety:** decks from other people can't run code until you trust them.
@@ -84,7 +84,7 @@ The Python worker renders the actual frame at the selected step and returns each
 
 ### D5 · Click steps
 
-A step is a click: everything from one `self.click(...)` (or the slide's `self.start(...)`) to the next. Inside a step, `play()` calls run in order. Times inside a `play()` can be fractions of a given total, as in the defense deck. The timeline edits each animation's duration, delay, easing and lag, and can group animations so they run together. A loop step repeats until the next click. Going back plays the step reversed, from a pre-rendered reversed clip.
+A step is a click: everything from one `self.click(...)` (or the slide's `self.start(...)`) to the next. Inside a step, `play()` calls run in order. Times inside a `play()` can be fractions of a given total, as in the defense deck. The timeline edits each animation's duration, delay, easing and lag, and can group animations so they run together. A loop step repeats until the next click. Going back shows the last frame of the previous step at once, with no reverse animation. That is the intended final behaviour, so there are no reversed clips.
 
 ### D6 · `.scn` is a single zip file
 
@@ -112,7 +112,7 @@ The app bundles `uv`. On first run it installs a pinned CPython and pinned Manim
 
 ### D8 · Rendering and cache
 
-Clips are cut per step with Manim sections, and each step also gets a reversed clip. Renders are cached by a content hash of the slide code, the assets, the theme and the runtime. A priority scheduler serves the visible step first.
+Clips are cut per step with Manim sections. Renders are cached by a content hash of the slide code, the assets, the theme and the runtime. A priority scheduler serves the visible step first.
 
 The clip format is fixed: H.264 `yuv420p` with `+faststart`, in draft and final qualities.
 
@@ -152,7 +152,7 @@ External agents keep their own shell and file tools, and the docs say so plainly
 
 ### D13 · Export is video-based
 
-- **HTML:** self-contained and offline. Each step plays as a video, with the same step, loop and reverse behaviour as presenting.
+- **HTML:** self-contained and offline. Each step plays as a video, with the same step, loop and back behaviour as presenting.
 - **PPTX:** one slide per step, with an autoplaying video, a poster frame and notes. It must open and play in PowerPoint and Keynote. We write the OOXML ourselves.
 - **CLI:** both exporters are available from the command line.
 
