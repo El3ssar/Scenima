@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/scn-core", "crates/scenima"]
+members = ["crates/scn-core", "crates/scenima", "spikes/reader", "spikes/worker", "spikes/decode", "spikes/editor"]
 resolver = "3"
 
 [workspace.package]
@@ -9,3 +9,4 @@ edition = "2024"
 [workspace.dependencies]
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
+gpui-component = "=1.0.0"

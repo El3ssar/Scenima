@@ -1,0 +1,5 @@
+# Linear issues for this milestone (team SCE, project "Scenima v1", milestone "risk-spikes").
+reader = "SCE-103"
+worker = "SCE-104"
+decode = "SCE-105"
+editor = "SCE-106"

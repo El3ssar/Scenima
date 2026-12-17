@@ -1,99 +1,227 @@
-id = "foundation"
-# .mcp.json (Linear MCP) is for the owners' interactive sessions; no task needs it, and it needs an interactive OAuth login, so workers have no Linear access.
-goal = "A Cargo workspace two people and their agents can build, test and review on macOS and Linux."
-acceptance = ["fmt", "clippy", "test", "smoke", "workspace_shape", "ci_config", "docs", "linear", "negative"]
+id = "risk-spikes"
+# Spikes are throwaway crates under spikes/ (workspace members, so CI keeps them compiling). Their findings go to
+# docs/spikes/; the coordinator folds them into docs/design.md and the spike code is deleted after walking-skeleton.
+# Coder: tools/foreman/codex-coder.sh (Codex in its workspace-write sandbox with network on, owner decision Q13).
+goal = "Measured answers to the bets the design rests on, before anything is built on them."
+acceptance = ["fmt", "clippy", "test", "reader", "worker", "decode", "editor", "linear", "negative"]
 protected = [
-  ".github/workflows/ci.yml",
-  "tests/foundation/check_ci.py",
-  "tests/foundation/check_docs.py",
-  "tests/foundation/check_smoke.sh",
-  "tests/foundation/negative_controls.sh",
-  "tests/foundation/check_workspace.py",
-  "tests/foundation/fixtures/ci_good.yml",
-  "tests/foundation/linear_issues.toml",
-  "tests/foundation/check_linear.py",
-  "tests/foundation/py.sh",
-  "tests/foundation/probe.sh",
   "docs/design.md",
   "AGENTS.md",
+  ".github/workflows/ci.yml",
+  "rust-toolchain.toml",
+  "crates/scn-core/src/lib.rs",
+  "crates/scenima/src/main.rs",
+  "CONTRIBUTING.md",
+  "tools/foreman/codex-coder.sh",
+  "tests/foundation/py.sh",
+  "tests/risk-spikes/common.py",
+  "tests/risk-spikes/check_reader.py",
+  "tests/risk-spikes/check_worker.py",
+  "tests/risk-spikes/check_decode.py",
+  "tests/risk-spikes/check_editor.py",
+  "tests/risk-spikes/check_linear.py",
+  "tests/risk-spikes/linear_issues.toml",
+  "tests/risk-spikes/negative_controls.sh",
+  "tests/risk-spikes/probe.sh",
+  "tests/risk-spikes/setup.sh",
+  "tests/risk-spikes/vocabulary.toml",
+  "tests/risk-spikes/README.md",
+  "tests/risk-spikes/fixtures/tiers_deck.py",
+  "tests/risk-spikes/fixtures/tiers_manim.py",
+  "tests/risk-spikes/fixtures/worker_slide.py",
+  "tests/risk-spikes/fakes/fake_reader.py",
+  "tests/risk-spikes/fakes/fake_worker.py",
+  "tests/risk-spikes/fakes/fake_decode.py",
+  "tests/risk-spikes/fakes/fake_editor.py",
+  "spikes/worker/python/pyproject.toml",
+  "spikes/worker/python/uv.lock",
+  "spikes/worker/python/.python-version",
 ]
 
 [checks]
 fmt = ["cargo", "fmt", "--all", "--check"]
 clippy = ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
 test = ["cargo", "test", "--workspace"]
-smoke = ["sh", "tests/foundation/check_smoke.sh"]
-workspace_shape = ["sh", "tests/foundation/py.sh", "tests/foundation/check_workspace.py"]
-ci_config = ["sh", "tests/foundation/py.sh", "tests/foundation/check_ci.py"]
-docs = ["sh", "tests/foundation/py.sh", "tests/foundation/check_docs.py"]
-linear = ["sh", "tests/foundation/py.sh", "tests/foundation/check_linear.py"]
-negative = ["sh", "tests/foundation/negative_controls.sh"]
+reader = ["sh", "tests/foundation/py.sh", "tests/risk-spikes/check_reader.py"]
+worker = ["spikes/worker/python/.venv/bin/python", "tests/risk-spikes/check_worker.py"]
+decode = ["sh", "tests/foundation/py.sh", "tests/risk-spikes/check_decode.py"]
+editor = ["sh", "tests/foundation/py.sh", "tests/risk-spikes/check_editor.py"]
+linear = ["sh", "tests/foundation/py.sh", "tests/risk-spikes/check_linear.py"]
+negative = ["sh", "tests/risk-spikes/negative_controls.sh"]
 
 [readiness]
-probe = ["sh", "tests/foundation/probe.sh"]
+probe = ["sh", "tests/risk-spikes/probe.sh"]
+setup = ["sh", "tests/risk-spikes/setup.sh"]
 inputs = [
-  "tests/foundation/probe.sh",
+  "tests/risk-spikes/probe.sh",
+  "tests/risk-spikes/setup.sh",
+  "tests/risk-spikes/negative_controls.sh",
+  "tests/risk-spikes/common.py",
+  "tests/risk-spikes/check_reader.py",
+  "tests/risk-spikes/check_worker.py",
+  "tests/risk-spikes/check_decode.py",
+  "tests/risk-spikes/check_editor.py",
+  "tests/risk-spikes/check_linear.py",
+  "tests/risk-spikes/fakes/fake_reader.py",
+  "tests/risk-spikes/fakes/fake_worker.py",
+  "tests/risk-spikes/fakes/fake_decode.py",
+  "tests/risk-spikes/fakes/fake_editor.py",
+  "tests/risk-spikes/vocabulary.toml",
+  "tests/risk-spikes/fixtures/tiers_deck.py",
+  "tests/risk-spikes/fixtures/tiers_manim.py",
+  "tests/risk-spikes/fixtures/worker_slide.py",
+  "tests/risk-spikes/linear_issues.toml",
   "tests/foundation/py.sh",
-  "tests/foundation/check_smoke.sh",
-  "tests/foundation/negative_controls.sh",
-  "tests/foundation/check_ci.py",
-  "tests/foundation/check_docs.py",
-  "tests/foundation/check_workspace.py",
-  "tests/foundation/check_linear.py",
-  "tests/foundation/fixtures/ci_good.yml",
+  "spikes/worker/python/pyproject.toml",
+  "spikes/worker/python/uv.lock",
+  "spikes/worker/python/.python-version",
 ]
-remedy = "Install Rust with rustup (stable, with rustfmt and clippy), git, Python 3.11 or newer, and on macOS full Xcode with the Metal toolchain (xcodebuild -downloadComponent MetalToolchain if xcrun -f metal fails), then rerun. Note: once rust-toolchain.toml exists, rustup may download the pinned toolchain over the network on first use, and cargo downloads crates (gpui and dependencies) into the user's cargo cache."
+# Dependency evidence (planning, 2026-12-17): a scratch crate with gpui =0.3.0, gpui-component =1.0.0, tree-sitter 0.27,
+# tree-sitter-python 0.25, ffmpeg-next 9.1 (against the local FFmpeg 9.1, libavcodec 63) and objc2-av-foundation /
+# objc2-core-media / objc2-core-video 0.3.2 passes cargo check on Rust 1.100.1 with a single gpui version in the tree.
+# These crates are not in Cargo.lock yet: each task adds its own, so implementation needs network. The coder has it
+# (tools/foreman/codex-coder.sh enables network in Codex's workspace-write sandbox; tested with a request to crates.io).
+remedy = "Install Rust 1.100.1 with rustfmt and clippy, git, Python 3.11 or newer, uv, ffmpeg with libx264 and its development libraries (brew install ffmpeg pkg-config), TeX with latex and dvisvgm, and on macOS full Xcode with the Metal toolchain. The setup step then runs uv sync --frozen in spikes/worker/python (downloads Python 3.12 and Manim 0.22.1, about 250 MB, into the uv cache) and cargo fetch (crates into the cargo cache). Both need network. The tasks add new crates (tree-sitter, gpui-component, ffmpeg-next, objc2 AVFoundation), so the coder needs network too: run with --coder set to the absolute path of tools/foreman/codex-coder.sh."
 
 [execution]
 parallel = 1
-independent = ["ci_config", "docs", "linear"]
+independent = ["linear", "negative"]
 
 [[tasks]]
-id = "workspace"
-goal = """Create a minimal Cargo workspace (edition 2024, stable toolchain pinned in rust-toolchain.toml) with two crates.
-crates/scn-core: a library with one public function and a unit test.
-crates/scenima: the app binary. With --version it prints 'scenima <semver>' and exits without opening a window. Without arguments it opens one GPUI window titled Scenima (owner check: run it once by hand; not automated).
-Workspace members are exactly ["crates/scn-core", "crates/scenima"] (no globs); no root [package]. Pin gpui exactly as gpui = "=x.y.z" under [workspace.dependencies], and in crates/scenima write gpui = { workspace = true }; scn-core must not depend on gpui. rust-toolchain.toml sets a stable channel with components ["rustfmt", "clippy"]. Commit Cargo.lock.
-Must pass fmt, clippy -D warnings and tests on macOS. Do not add other crates."""
-checks = ["fmt", "clippy", "test", "smoke", "workspace_shape", "negative"]
-after = ["docs"]
+id = "reader"
+goal = """S1: measure how much real slide code a GUI could edit.
+Add the workspace member spikes/reader: crate spike-reader (binary plus library), Rust only, parsing Python with the tree-sitter and tree-sitter-python crates. Add "spikes/reader" to [workspace] members in the root Cargo.toml; keep the existing members.
+Commands (output on stdout, nothing else):
+  spike-reader statements --lang deck|manim --vocab FILE PATH...   one JSON object per line: {"file","line","tier","construct"}
+  spike-reader summary --lang deck|manim --vocab FILE PATH...      one JSON object: {"language","files","statements","tier1","tier2","tier3","locked"}
+PATH may be a file or a directory (all *.py below it, sorted). "files" counts the .py files read. "locked" maps a construct name to its count over tier-3 statements and must add up to tier3. "construct" names what the statement is: for a call statement or an assignment of a call, the called name (the last name of the callee: "forecast_pair", "Axes", "move_to" for self.d.move_to(...), "add_updater", "custom", "run_code"); for an assignment of anything else "assign"; for a tuple target "tuple-assign"; for compound statements "for", "if", "with", "while", "try". The labelled fixtures give the expected construct for every tier-3 statement and the check compares it.
+Rules, read with tests/risk-spikes/README.md and tests/risk-spikes/vocabulary.toml (the [deck] or [manim] table):
+- Counted statements: the statements directly in the body of a method whose name is in `scopes`, defined directly in a class body. A compound statement (for, if, with, while, try) counts once, with its body. Docstrings and `pass` are not counted. Nothing else is counted.
+- Tier 3 (locked): any statement that is not a vocabulary statement, and any statement whose own call is an `escape` name (bare or as self.<name>).
+- A vocabulary statement is an expression statement whose value is a vocabulary call, or an assignment to a single target (a name or self.<attr>) whose value is a vocabulary call. Tuple targets are tier 3.
+- A vocabulary call is: a bare call to a `functions` name; a call self.<m>(...) with m in `methods`; or a `chain` method call (or `.animate` access) on an object reference or on another vocabulary call, every link of the chain being in `chain`.
+- Tier 1: a vocabulary statement whose every argument (positional and keyword, recursively) is literal. Literal: numbers, strings (not f-strings), True/False/None, a unary minus on a literal, tuples, lists, sets and dicts of literals, a bare name, an object reference used whole as an argument (self.a, self.a.b.c, or name.attr), arithmetic whose operands are numbers or bare names, and a vocabulary call whose own arguments are literal.
+- Tier 2: a vocabulary statement with at least one non-literal argument (f-strings, comprehensions, starred arguments, lambdas, calls that are not literal vocabulary calls, arithmetic involving attributes, ...).
+The hand-labelled fixtures tests/risk-spikes/fixtures/tiers_deck.py and tiers_manim.py are the ground truth ("# expect: N" on the first line of each counted statement). The reader must match them exactly.
+Then run the summary on tests/fixtures/defense/slides (--lang deck) and tests/fixtures/manim-gallery (--lang manim) and write docs/spikes/s1-reader.md with the headings ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design. Results quote both summaries verbatim as ```json blocks, give the tier shares as percentages, and list the 15 most common locked constructs of the defense deck with a one-line note each on whether it should become vocabulary, an extension or stay code. Verdict starts with "Holds", "Holds with changes" or "Fails": the bet holds if tiers 1 and 2 together are at least 70% of the defense deck's statements, is revisited below 50%, and in between the findings say what failed.
+Unit tests in the crate cover the tier rules. Must pass fmt, clippy -D warnings and tests."""
+checks = ["fmt", "clippy", "test", "reader"]
 owns = [
   "Cargo.toml",
   "Cargo.lock",
-  "rust-toolchain.toml",
-  "crates/scn-core/Cargo.toml",
-  "crates/scn-core/src/lib.rs",
-  "crates/scenima/Cargo.toml",
-  "crates/scenima/src/main.rs",
+  "spikes/reader/Cargo.toml",
+  "spikes/reader/src/main.rs",
+  "spikes/reader/src/lib.rs",
+  "spikes/reader/src/tiers.rs",
+  "docs/spikes/s1-reader.md",
 ]
-context = ["docs/design.md", "AGENTS.md"]
+context = ["docs/design.md", "AGENTS.md", "tests/risk-spikes/README.md", "tests/risk-spikes/vocabulary.toml", "tests/risk-spikes/fixtures/tiers_deck.py", "tests/risk-spikes/fixtures/tiers_manim.py", "tests/fixtures/defense/README.md", "tests/fixtures/defense/slides/HOW_TO_EDIT.md", "tests/fixtures/defense/deck/stage.py"]
 
 [[tasks]]
-id = "docs"
-goal = """Write the contribution docs.
-CONTRIBUTING.md: how work flows (Foreman milestone Q&A and plan, then its tasks go to Linear; when a milestone completes, Linear is emptied and repopulated with the next milestone's tasks), branches named from the Linear issue, PRs linking the issue, squash merges, Conventional Commits, the local checks (cargo fmt, cargo clippy, cargo test), and that docs/design.md holds the current design only.
-.github/pull_request_template.md: summary, Linear issue, checks run, design change (if any).
-LICENSE-APACHE (full Apache-2.0 text) and LICENSE-MIT (MIT text, copyright the Scenima contributors).
-README.md: one-paragraph pitch that mentions Manim, pre-alpha status, build from source (cargo run -p scenima), links to docs/design.md and CONTRIBUTING.md, dual Apache-2.0/MIT licence."""
-checks = ["docs"]
+id = "worker"
+goal = """S3: a uv-managed Python worker renders the frame at a given step and returns per-object bounds.
+Python (in spikes/worker/python, environment pinned by its pyproject.toml and uv.lock: Python 3.12, Manim CE 0.22.1; do not change them): package scenima_spike, a minimal slide language in the style of the defense deck (tests/fixtures/defense/slides/HOW_TO_EDIT.md):
+- class Slide with methods objects(), layout(), script(), and in script: self.start(), self.click(name), self.play(*verbs).
+- objects: text(str), formula(tex) (MathTex), box(width, height, color) (a filled rectangle, opacity 1); layout: look(*items, at=(x, y), size=None, color=None, anchor="top_left"|"center"), positions in px on a 1920 x 1080 frame with the origin at the top left; verbs: show(x), hide(x), move(x, dx=0, dy=0) in px.
+- An object is visible once shown and until hidden. Step 0 is the state at the end of the start() page; step k the state at the end of the k-th click.
+Worker: python -m scenima_spike.worker (with PYTHONPATH=spikes/worker/python) reads JSON requests one per line on stdin and answers one JSON line each on stdout, in order, and nothing else on stdout:
+  {"id":N,"method":"render_frame","params":{"file":PATH,"slide":CLASS,"step":K,"out":PNG}} -> {"id":N,"result":{"png":PNG,"width":1920,"height":1080,"ms":RENDER_MS,"objects":[{"name","visible","x","y","w","h"}, ...]}}
+  "objects" lists every Mobject attribute set in objects(), by attribute name, with its bounds in px (top-left x, y, width, height; geometry without stroke width). Errors answer {"id":N,"error":{"message":...}} and the worker keeps serving. {"id":N,"method":"shutdown"} answers and exits.
+  The worker stays warm between requests (Manim imported once). Rendering the frame at a step must not render the whole video: skip animations to the end of the step and capture one frame.
+Rust: workspace member spikes/worker, crate spike-worker (library): WorkerClient that spawns the worker (python path from SCENIMA_SPIKE_PYTHON, default spikes/worker/python/.venv/bin/python relative to the workspace root), sends render_frame and parses the reply into typed structs, with an #[ignore] integration test tests/render.rs that renders tests/risk-spikes/fixtures/worker_slide.py at step 1 and asserts the panel's bounds. Add "spikes/worker" to the workspace members; keep the others.
+Write docs/spikes/s3-worker.md with ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design: cold start time, warm frame time per step (median of 5), bounds accuracy, how bounds of text and formulas were measured, what the full slide language would need. Verdict starts with "Holds", "Holds with changes" or "Fails".
+The worker check also requires each warm frame (any request after the first) to report at most 1500 ms, no .mp4 written anywhere in the checkout or the temp directory during the check, and cargo test -p spike-worker -- --include-ignored to pass.
+Must pass fmt, clippy -D warnings, tests, and the worker check (tests/risk-spikes/check_worker.py)."""
+checks = ["fmt", "clippy", "test", "worker"]
+after = ["reader"]
 owns = [
-  "CONTRIBUTING.md",
-  ".github/pull_request_template.md",
-  "LICENSE-APACHE",
-  "LICENSE-MIT",
-  "README.md",
+  "Cargo.toml",
+  "Cargo.lock",
+  "spikes/worker/Cargo.toml",
+  "spikes/worker/src/lib.rs",
+  "spikes/worker/tests/render.rs",
+  "spikes/worker/python/scenima_spike/__init__.py",
+  "spikes/worker/python/scenima_spike/language.py",
+  "spikes/worker/python/scenima_spike/render.py",
+  "spikes/worker/python/scenima_spike/worker.py",
+  "docs/spikes/s3-worker.md",
 ]
-context = ["docs/design.md", "AGENTS.md"]
+context = ["docs/design.md", "AGENTS.md", "tests/risk-spikes/README.md", "tests/risk-spikes/fixtures/worker_slide.py", "tests/risk-spikes/check_worker.py", "tests/fixtures/defense/slides/HOW_TO_EDIT.md", "tests/fixtures/defense/deck/stage.py", "spikes/worker/python/pyproject.toml"]
 
-# F1: .github/workflows/ci.yml was written during planning from the agreed spec and is protected;
-# ci_config validates it. F1 owner check (Daniel): the first hosted CI run on push passes on macOS and Linux.
-[coverage.F1]
-tasks = ["workspace"]
-acceptance = ["fmt", "clippy", "test", "smoke", "workspace_shape", "ci_config", "negative"]
+[[tasks]]
+id = "decode"
+goal = """S4: decode H.264 into GPUI frames smoothly at the deck frame rate, and choose the decoder.
+Workspace member spikes/decode, crate spike-decode, with two backends behind one trait that yields tightly packed BGRA frames (width x height x 4 bytes) with timestamps:
+- avf: AVFoundation (AVAssetReader, 32BGRA output) through the objc2 crates (objc2-av-foundation, objc2-core-media, objc2-core-video), compiled only on macOS (#[cfg(target_os = "macos")]).
+- ffmpeg: ffmpeg-next 9.x (decode plus swscale to BGRA) behind the cargo feature "ffmpeg", off by default so CI builds without FFmpeg libraries.
+Binaries (JSON on stdout, nothing else):
+  decode-bench --backend avf|ffmpeg [--frame N --dump PATH] FILE  decodes every frame as fast as possible; prints {"backend","frames","width","height","seconds","fps","p50_ms","p99_ms"} (per-frame decode time percentiles); --dump writes frame N's BGRA bytes to PATH.
+  decode-play --backend avf|ffmpeg --seconds S FILE  opens a GPUI window and plays the clip at its frame rate for S seconds (looping), decoding on a background thread into a small frame queue and presenting each frame as a GPUI image; prints {"backend","presented","late","dropped","fps"} on exit (late: shown more than one frame period after its due time; dropped: never shown).
+Add "spikes/decode" to the workspace members; keep the others. gpui = { workspace = true }.
+The check generates its 1080p60 test clip with the ffmpeg CLI into target/spike-clips and compares frame 300 with the CLI's own decode.
+The check also requires the player's numbers to be consistent: presented + dropped within 10% of 300 (5 s at 60 fps) and late <= presented. The defense deck renders at 30 fps, so 60 fps is the stricter test; say so in the findings.
+Write docs/spikes/s4-decode.md with ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design: a table of both backends (decode fps, p50/p99, player late and dropped frames, CPU if measured), the licensing consequences (the Homebrew FFmpeg is a GPL build; what shipping each backend would mean, LGPL dynamic linking, AVFoundation on macOS only, what Linux would use), and the recommended decoder per platform. Verdict starts with "Holds", "Holds with changes" or "Fails".
+Must pass fmt, clippy -D warnings, tests, and the decode check (tests/risk-spikes/check_decode.py, which opens a player window for 5 s per backend)."""
+checks = ["fmt", "clippy", "test", "decode"]
+after = ["worker"]
+owns = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "spikes/decode/Cargo.toml",
+  "spikes/decode/src/lib.rs",
+  "spikes/decode/src/avf.rs",
+  "spikes/decode/src/ffmpeg.rs",
+  "spikes/decode/src/bin/decode-bench.rs",
+  "spikes/decode/src/bin/decode-play.rs",
+  "docs/spikes/s4-decode.md",
+]
+context = ["docs/design.md", "AGENTS.md", "tests/risk-spikes/check_decode.py", "crates/scenima/src/main.rs"]
 
-# F2: the `linear` check only validates the recorded task-to-issue map in tests/foundation/linear_issues.toml.
-# That the issues exist in Linear is owner evidence (created by the coordinator before the run), not an automated check.
-# F2 owner check (Daniel): the milestone's PRs link those issues.
-[coverage.F2]
-tasks = ["docs"]
-acceptance = ["docs", "linear"]
+[[tasks]]
+id = "editor"
+goal = """S2: a GPUI code editor accepts programmatic patches without losing cursor or undo, and a window goes full screen on a chosen display.
+Workspace member spikes/editor, crate spike-editor (binary plus library), using gpui-component 1.0.0's multi-line code editor (InputState in code-editor mode with Python highlighting). Add gpui-component = "=1.0.0" to [workspace.dependencies] and use it as gpui-component = { workspace = true }; add "spikes/editor" to the workspace members, keeping the others.
+Library: apply_patch(editor, byte_range, new_text) applies an edit made by the program (as the GUI or an agent would) through the editor's own API.
+Tests (gpui's headless test support, cargo test -p spike-editor; tests that need a window may be #[ignore]) named exactly:
+  patch_keeps_cursor_before          a patch after the cursor leaves the cursor where it was
+  patch_shifts_cursor_after          a patch before the cursor shifts it by the length change
+  patch_over_cursor_moves_it_to_end  a patch whose range contains the cursor puts it at the end of the new text
+  patch_is_one_undo_step             one undo reverts the whole patch and nothing else
+  user_undo_survives_patch           typing, then a patch, then undo twice reverts the patch and then the typing
+  redo_reapplies_patch               redo after undoing a patch reapplies it
+If gpui-component cannot do one of these through its API, wrap it (own undo grouping, cursor remapping) and say so in the findings.
+Binary: spike-editor opens a window with the editor on a sample slide file; spike-editor --list-displays prints a JSON array of displays [{"id","width","height","primary"}] (ids and sizes as GPUI reports them, in points) and exits; spike-editor --fullscreen --display ID opens the window full screen on that display; adding --report makes it print {"display","fullscreen","width","height"} once the window is full screen (its size in the same units) and exit. The check runs --report on the first listed display.
+Write docs/spikes/s2-editor.md with ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design: what gpui-component's editor does well and badly for slide code (highlighting, large files, IME, find, multi-cursor), how patches keep cursor and undo, and how full screen on a chosen display works. Verdict starts with "Holds", "Holds with changes" or "Fails". Owner check (not automated): full screen on a second display once one is connected; the built-in display is checked automatically.
+Must pass fmt, clippy -D warnings, tests, and the editor check (tests/risk-spikes/check_editor.py)."""
+checks = ["fmt", "clippy", "test", "editor"]
+after = ["decode"]
+owns = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "spikes/editor/Cargo.toml",
+  "spikes/editor/src/main.rs",
+  "spikes/editor/src/lib.rs",
+  "spikes/editor/tests/patch.rs",
+  "docs/spikes/s2-editor.md",
+]
+context = ["docs/design.md", "AGENTS.md", "tests/risk-spikes/check_editor.py", "crates/scenima/src/main.rs"]
+
+# Foundation landed (audited at 3f18408, in main's history): the pinned toolchain, the CI workflow and the two crates.
+[prerequisites]
+foundation = [".github/workflows/ci.yml", "rust-toolchain.toml", "crates/scn-core/src/lib.rs", "crates/scenima/src/main.rs", "CONTRIBUTING.md"]
+
+[coverage.S1]
+tasks = ["reader"]
+acceptance = ["reader", "test", "negative"]
+
+[coverage.S2]
+tasks = ["editor"]
+acceptance = ["editor", "test", "negative"]
+
+[coverage.S3]
+tasks = ["worker"]
+acceptance = ["worker", "test", "negative"]
+
+[coverage.S4]
+tasks = ["decode"]
+acceptance = ["decode", "test", "negative"]

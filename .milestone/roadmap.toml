@@ -13,7 +13,7 @@ goal = "Measured answers to the bets the design rests on, before anything is bui
 areas = ["code-model", "code-editing", "media-playback", "rendering", "python-runtime"]
 after = ["foundation"]
 [milestones.commitments]
-S1 = "A prototype code reader is run over about 20 real Manim scenes and the share of objects, steps and properties it understands is recorded."
+S1 = "A prototype reader is run over the defense deck's slide code (copied into the repo) and the Manim CE example gallery, and records the share of statements in each tier (fully editable, editable as a relation or read-only, locked) and what the locked ones are made of."
 S2 = "A GPUI code editor accepts programmatic patches without losing cursor or undo, and a window goes full screen on a chosen display."
 S3 = "A uv-managed worker renders the frame at a given step and returns per-object bounds."
 S4 = "An H.264 clip decodes into GPUI smoothly at the deck frame rate, with the decoder choice recorded."
@@ -26,7 +26,8 @@ after = ["risk-spikes"]
 [milestones.commitments]
 W1 = ".scn v0 reads and writes slide code, theme and assets."
 W2 = "First run installs the pinned Python and Manim runtime, and the worker pool answers requests."
-W3 = "The app shows the rendered frame of a slide and plays its step clips full screen."
+W3 = "The app shows the rendered frame of a slide ported from the defense deck and plays its step clips full screen."
+W5 = "The Python worker only runs for decks created on this machine, until the trust milestone lands."
 W4 = "A basic HTML export plays the deck in a browser."
 
 [[milestones]]
@@ -47,7 +48,7 @@ after = ["walking-skeleton"]
 E1 = "Canvas and inspector edits become precise code patches, and code it cannot read shows as a locked block."
 E2 = "Code edits in the app, an external editor or by an agent update the canvas."
 E3 = "Undo and redo span GUI and code edits, and autosave recovers after a crash."
-E4 = "The inspector edits any registry-known Manim object."
+E4 = "The inspector edits any registry-known Manim object and any extension type from its declared parameters."
 
 [[milestones]]
 id = "animation"
@@ -80,6 +81,15 @@ I2 = "The built-in chat works with API keys and local OpenAI-compatible models, 
 I3 = "Scenima launches the user's Claude Code or Codex with its tools attached, and an opt-in localhost endpoint serves other agents."
 
 [[milestones]]
+id = "extensions"
+goal = "Plots, graphs, networks, 3D scenes and new animation verbs are added as extensions and edited in the GUI, not locked."
+areas = ["extensions"]
+after = ["editing"]
+[milestones.commitments]
+X1 = "An extension declares object types and animation verbs with typed parameters; the inspector and timeline edit them, and it can add canvas handles."
+X2 = "Matplotlib plots and scripted movies, graphs and networks, and 3D scenes ship as built-in extensions."
+
+[[milestones]]
 id = "present-and-export"
 goal = "Give the talk from Scenima and share it as HTML or PPTX."
 areas = ["presenting", "export-html", "export-pptx", "cli"]
@@ -94,7 +104,8 @@ P4 = "The CLI renders and exports decks and serves MCP."
 id = "release"
 goal = "A public v1 that installs, updates and is documented."
 areas = ["release"]
-after = ["design", "ai", "present-and-export"]
+after = ["design", "ai", "extensions", "present-and-export"]
 [milestones.commitments]
 R1 = "A signed and notarized macOS build and Linux packages install cleanly."
 R2 = "Auto-update and opt-in crash reports work, and user docs are published."
+R3 = "The whole defense deck is rebuilt in Scenima. Owner check: the owner presents it from Scenima."
