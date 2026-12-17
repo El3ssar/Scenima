@@ -64,6 +64,8 @@ expect pass decode_good env FAKE_MODE=good $py "$here/check_decode.py"
 expect fail decode_channel_order env FAKE_MODE=rgba $py "$here/check_decode.py"
 expect fail decode_frame_count env FAKE_MODE=short $py "$here/check_decode.py"
 expect fail decode_player_pacing env FAKE_MODE=oneframe $py "$here/check_decode.py"
+expect fail decode_all_dropped env FAKE_MODE=alldropped $py "$here/check_decode.py"
+expect fail decode_corrupt_region env FAKE_MODE=patch $py "$here/check_decode.py"
 unset SPIKE_DECODE_BENCH SPIKE_DECODE_PLAY
 
 # S2 editor

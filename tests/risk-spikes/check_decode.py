@@ -11,7 +11,7 @@ from common import ROOT, command, fail, findings, run
 
 CLIPS = ROOT / "target/spike-clips"
 CLIP = CLIPS / "testsrc2_1080p60.mp4"
-FRAMES, W, H, PROBE = 600, 1920, 1080, 300
+FRAMES, W, H, PROBE, TILE = 600, 1920, 1080, 300, 120
 BENCH = command("SPIKE_DECODE_BENCH",
                 ["cargo", "run", "-q", "--release", "-p", "spike-decode", "--features", "ffmpeg", "--bin", "decode-bench", "--"])
 PLAY = command("SPIKE_DECODE_PLAY",
@@ -40,11 +40,26 @@ for backend in BACKENDS:
     data = dump.read_bytes() if dump.exists() else b""
     if len(data) != W * H * 4:
         fail(f"{backend}: frame dump has {len(data)} bytes, expected {W * H * 4} (tightly packed BGRA)")
-    samples = range(0, W * H * 4, 4 * 997)
-    diff = sum(abs(data[i + c] - reference[i + c]) for i in samples for c in range(3)) / (3 * len(samples))
+    # Every pixel is compared, per 120 x 120 tile: the mean colour error must stay low overall and in every tile,
+    # so a corrupt region cannot hide behind a good average. Measured AVFoundation: 9.6 overall, 18.5 worst tile.
+    total, worst, worst_at = 0, 0.0, (0, 0)
+    for ty in range(H // TILE):
+        for tx in range(W // TILE):
+            tile = 0
+            for y in range(ty * TILE, (ty + 1) * TILE):
+                o = (y * W + tx * TILE) * 4
+                a, b = data[o:o + TILE * 4], reference[o:o + TILE * 4]
+                tile += sum(abs(a[i] - b[i]) for i in range(TILE * 4) if i % 4 != 3)
+            total += tile
+            if tile / (TILE * TILE * 3) > worst:
+                worst, worst_at = tile / (TILE * TILE * 3), (tx * TILE, ty * TILE)
+    diff = total / (W * H * 3)
     if diff > 12:
         fail(f"{backend}: frame {PROBE} differs from the reference by {diff:.1f} on average (BGRA order? stride?)")
-    print(f"ok: {backend} {stats['fps']:.0f} fps decode, p99 {stats['p99_ms']:.2f} ms, frame error {diff:.1f}")
+    if worst > 30:
+        fail(f"{backend}: frame {PROBE} differs by {worst:.1f} in the tile at {worst_at} (corrupt region?)")
+    print(f"ok: {backend} {stats['fps']:.0f} fps decode, p99 {stats['p99_ms']:.2f} ms, frame error {diff:.1f} "
+          f"(worst tile {worst:.1f})")
 
     play = json.loads(run([*PLAY, "--backend", backend, "--seconds", "5", str(CLIP)]))
     need = {"backend", "presented", "late", "dropped", "fps"}
@@ -53,6 +68,9 @@ for backend in BACKENDS:
     due = 5 * 60  # 5 s of a 60 fps clip
     if not (0.9 * due <= play["presented"] + play["dropped"] <= 1.1 * due) or not 0 <= play["late"] <= play["presented"]:
         fail(f"{backend}: player numbers are inconsistent with 5 s at 60 fps (presented + dropped ~ {due}): {play}")
+    if play["presented"] < 0.9 * due or play["dropped"] > 0.1 * due:
+        fail(f"{backend}: the player must show at least {0.9 * due:.0f} of {due} frames and drop at most "
+             f"{0.1 * due:.0f}: {play}")
     print(f"ok: {backend} player presented {play['presented']}, late {play['late']}, dropped {play['dropped']}")
 
 findings("docs/spikes/s4-decode.md", must_mention=["AVFoundation", "FFmpeg", "licen"])

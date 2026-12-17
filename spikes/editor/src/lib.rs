@@ -58,7 +58,14 @@ pub fn apply_patch(
         }
     };
     for (range, _) in &mut selections {
-        *range = remap(range.start)..remap(range.end);
+        // The end of a non-empty selection that touches the patch start stays
+        // put: the edit is outside it. A caret there still follows the patch.
+        let end = if range.start < range.end && range.end <= byte_range.start {
+            range.end
+        } else {
+            remap(range.end)
+        };
+        *range = remap(range.start)..end;
     }
     state.set_selections(selections, cx);
     Ok(())

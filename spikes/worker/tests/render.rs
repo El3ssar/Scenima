@@ -29,3 +29,24 @@ fn renders_panel_after_first_click() -> Result<(), Error> {
     }
     worker.shutdown()
 }
+
+#[test]
+#[ignore = "requires the uv worker environment"]
+fn looping_slide_times_out_and_kills_worker() -> Result<(), Error> {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/loop_slide.py");
+    let dir = tempfile::tempdir()?;
+    let out = dir.path().join("frame.png");
+    let mut worker = WorkerClient::spawn()?.with_timeout(std::time::Duration::from_secs(20));
+    let started = std::time::Instant::now();
+    assert!(matches!(
+        worker.render_frame(&file, "Forever", 0, &out),
+        Err(Error::Timeout(_))
+    ));
+    assert!(matches!(
+        worker.render_frame(&file, "Forever", 0, &out),
+        Err(Error::Exited | Error::Io(_))
+    ));
+    drop(worker);
+    assert!(started.elapsed() < std::time::Duration::from_secs(30));
+    Ok(())
+}

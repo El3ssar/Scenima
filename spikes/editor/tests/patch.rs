@@ -133,6 +133,20 @@ fn patch_maps_directed_selections(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn selection_ending_at_patch_start_is_not_extended(cx: &mut TestAppContext) {
+    let mut f = Fixture::new(cx, 0);
+    f.cx.update(|_, cx| {
+        f.editor.update(cx, |state, cx| {
+            state.set_selections(vec![(7..11, false)], cx);
+        });
+    });
+    f.patch(11..13, "100");
+    f.editor.read_with(f.cx, |state, _| {
+        assert_eq!(state.selections(), vec![(7..11, false)]);
+    });
+}
+
+#[gpui::test]
 fn invalid_byte_ranges_leave_editor_unchanged(cx: &mut TestAppContext) {
     let f = Fixture::new(cx, 2);
     f.cx.update(|window, cx| {

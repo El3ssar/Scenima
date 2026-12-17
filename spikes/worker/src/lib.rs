@@ -4,7 +4,15 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// How long a request may take before the worker is killed.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long `Drop` waits for an idle worker to exit after EOF.
+const EXIT_GRACE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -16,6 +24,10 @@ pub enum Error {
     UnexpectedId { expected: u64, actual: u64 },
     #[error("worker error: {0}")]
     Worker(String),
+    #[error("worker gave no reply within {0:?}; it was killed")]
+    Timeout(Duration),
+    #[error("worker exited")]
+    Exited,
 }
 
 #[derive(Debug, Deserialize)]
@@ -53,8 +65,9 @@ enum Outcome {
 
 pub struct WorkerClient {
     child: Child,
-    replies: BufReader<ChildStdout>,
+    replies: Receiver<io::Result<String>>,
     id: u64,
+    timeout: Duration,
 }
 
 impl WorkerClient {
@@ -69,12 +82,28 @@ impl WorkerClient {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
-        let replies = BufReader::new(child.stdout.take().expect("piped stdout"));
+        let stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
+        let (sender, replies) = mpsc::channel();
+        // A reader thread lets call() wait with a deadline.
+        thread::spawn(move || {
+            for line in stdout.lines() {
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
         Ok(Self {
             child,
             replies,
             id: 0,
+            timeout: DEFAULT_TIMEOUT,
         })
+    }
+
+    /// Set how long one request may take before the worker is killed.
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 
     pub fn render_frame(
@@ -96,12 +125,20 @@ impl WorkerClient {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, Error> {
         self.id += 1;
         let request = json!({"id": self.id, "method": method, "params": params});
-        let input = self.child.stdin.as_mut().expect("piped stdin");
+        let input = self.child.stdin.as_mut().ok_or(Error::Exited)?;
         writeln!(input, "{request}")?;
         input.flush()?;
 
-        let mut line = String::new();
-        self.replies.read_line(&mut line)?;
+        let line = match self.replies.recv_timeout(self.timeout) {
+            Ok(line) => line?,
+            Err(RecvTimeoutError::Timeout) => {
+                // A slide that never returns blocks the worker: stop it.
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                return Err(Error::Timeout(self.timeout));
+            }
+            Err(RecvTimeoutError::Disconnected) => return Err(Error::Exited),
+        };
         let reply: Reply = serde_json::from_str(&line)?;
         if reply.id != self.id {
             return Err(Error::UnexpectedId {
@@ -118,7 +155,17 @@ impl WorkerClient {
 
 impl Drop for WorkerClient {
     fn drop(&mut self) {
-        // wait closes the child's stdin, so EOF also stops an idle worker.
+        // Closing stdin sends EOF, which stops an idle worker. A busy one is
+        // killed after a grace period so Drop never blocks indefinitely.
+        drop(self.child.stdin.take());
+        let deadline = Instant::now() + EXIT_GRACE;
+        while Instant::now() < deadline {
+            if let Ok(Some(_)) = self.child.try_wait() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
