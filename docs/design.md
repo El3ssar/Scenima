@@ -25,7 +25,7 @@ This document describes the **current** design only. When a decision changes, re
 
 ### Later
 
-Keynote export, ACP agents, Sign in with ChatGPT, Windows, an AI visual self-check, import from PPTX or Beamer, and localisation.
+Keynote export, a public extension registry, ACP agents, Sign in with ChatGPT, Windows, an AI visual self-check, import from PPTX or Beamer, and localisation.
 
 ### Never
 
@@ -36,21 +36,34 @@ Keynote export, ACP agents, Sign in with ChatGPT, Windows, an AI visual self-che
 
 ## Core decisions
 
-### D1 · The slide is Manim code; the GUI edits that code
+### D1 · The slide is code in the Scenima slide language; the GUI edits that code
 
-Each slide is stored as Manim CE Python that uses a small `scenima` helper library: `Slide`, `next_step()`, theme tokens and layout helpers.
+Each slide is a Python class in the Scenima slide language, a layer over Manim CE modelled on the owner's thesis defense deck (`tests/fixtures/defense`). A slide has four parts:
+
+- `objects()`: what is on the slide, for example `formula(...)`, `text(...)` and `plot(...)`. Formulas have named parts, so a morph can carry pieces across.
+- `layout()`: size, colour and place, for example `look(x, at=(120, 230), color=RED)` in px on 1920 × 1080, plus relations such as `right_of(a, b, 60)`.
+- `script()`: what happens, in named clicks, for example `self.click("largest")` followed by `self.play(show(a), morph(b, c))`.
+- `speaker_notes()`: what you say, by click name.
+
+Raw Manim is allowed anywhere, through `custom(...)` or plain code.
 
 - **Reading.** The GUI parses the code (Rust, `tree-sitter-python`) into objects, steps and properties.
 - **Writing.** Every GUI or AI edit becomes a precise text patch. Comments, formatting and order are kept.
-- **Code the GUI can't read** appears as a locked *code block* object. It still renders, and it can still be moved and scaled through a wrapper. Nothing is ever lost or rewritten behind the user's back.
+- **Three tiers.**
+  - Vocabulary with literal values is fully editable.
+  - Vocabulary with computed values is editable as a relation or shown read-only. Dragging an object placed `right_of(a, b, 60)` changes the 60.
+  - Anything else is a locked *code block* object. It still renders, and it can still be moved and scaled through a wrapper.
+- **Nothing is lost.** Nothing is ever lost or rewritten behind the user's back.
 
-*Why:* there is only one truth, so nothing can drift, and the worst case is "less editable", never "wrong". Agents already write Manim well.
+**GUI-code parity.** The goal is that anything the vocabulary can express, the GUI can do, and the GUI writes the code a person would write. Arbitrary Python can't have a GUI, so we keep growing the vocabulary (D15) until hand-written code rarely needs to leave it. The AI covers the rest from a description.
 
-*Status:* recommended. The owner confirms it when the editing milestone starts. The risk-spikes milestone measures how much real code the reader understands, using about 20 real scenes.
+*Why:* there is only one truth, so nothing can drift, and the worst case is "less editable", never "wrong". A structured slide language is far easier to read and patch than free-form Manim. The owner already uses this structure.
+
+*Status:* recommended. The owner confirms it when the editing milestone starts. The risk-spikes milestone measures the tiers on the defense deck and on the Manim CE gallery.
 
 ### D2 · Everything that affects the slide lives in the code
 
-Speaker notes, step settings and loops are written in code, for example `self.next_step(notes="…", loop=True)`. Only editor-only state goes in a sidecar file inside the `.scn`: guides, locks and view state.
+Speaker notes, click settings (autoplay, loop, transitions, length) and timing are written in code, for example `self.click("largest", seconds=1.8, autoplay=False)` and `self.notes(largest="…")`. Only editor-only state goes in a sidecar file inside the `.scn`: guides, locks and view state.
 
 *Why:* the code fully describes the deck, so agents and people edit it the same way.
 
@@ -71,7 +84,7 @@ The Python worker renders the actual frame at the selected step and returns each
 
 ### D5 · Click steps
 
-A step is everything between two `next_step()` markers. Inside a step, `play()` calls run in order. The timeline edits each animation's duration, delay, easing and lag, and can group animations so they run together. A loop step repeats until the next click. Going back plays the step reversed, from a pre-rendered reversed clip.
+A step is a click: everything from one `self.click(...)` (or the slide's `self.start(...)`) to the next. Inside a step, `play()` calls run in order. Times inside a `play()` can be fractions of a given total, as in the defense deck. The timeline edits each animation's duration, delay, easing and lag, and can group animations so they run together. A loop step repeats until the next click. Going back plays the step reversed, from a pre-rendered reversed clip.
 
 ### D6 · `.scn` is a single zip file
 
@@ -141,12 +154,26 @@ External agents keep their own shell and file tools, and the docs say so plainly
 
 - **Plan.** Foreman runs the plan: capability map, then roadmap, then a Q&A and plan per milestone, then the run.
 - **Linear.** Linear holds only the current milestone's tasks. They are created after that milestone's Q&A. When the milestone completes, Linear is emptied and the next milestone's tasks are added.
-- **GitHub.** Trunk-based development with squash merges and Conventional Commits. PRs link their Linear issue.
+- **GitHub.** Trunk-based development with Conventional Commits. PRs link their Linear issue. Ordinary PRs are squash-merged. Foreman milestone PRs are merged with a merge commit, because Foreman counts a milestone as landed only when its audited commit is in `main`'s history.
 - **CI.** fmt, clippy (`-D warnings`) and tests on macOS and Linux.
+
+### D15 · Extensions
+
+An extension adds object types and animation verbs to the slide language. Each one declares typed parameters, which drive the inspector and the timeline. It may add canvas handles, such as dragging graph nodes or axis ranges, and it brings its own render code. Code that uses an extension is fully editable in the GUI instead of locked.
+
+- **Built-in extensions:** matplotlib plots and scripted movies, graphs and networks, and 3D scenes. We use the mechanism ourselves first.
+- **Third-party extensions:** they run code, so they go through trust (D11).
+- **Later:** a public extension registry.
+
+*Why:* this is how the locked tier shrinks, and it gives others a standard for new ways to draw and animate.
+
+### D16 · Benchmark
+
+The owner's thesis defense deck (about 49 slides and 144 clicks, originally built as Manim clips inside Keynote) is the benchmark. The release milestone rebuilds all of it in Scenima, and the owner presents it.
 
 ## Open questions
 
-- **D1:** confirm that code is canonical, after the reader-coverage spike.
+- **D1:** confirm that code is canonical, after the reader spike measures the tiers.
 - **D9:** the decoder choice.
 - **Brand:** name assets, icon and app ID. Needed by the release milestone.
 - **Repo:** whether to move the repo into a GitHub organisation. Needed by the release milestone.

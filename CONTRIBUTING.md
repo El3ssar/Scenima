@@ -56,3 +56,7 @@ If formatting fails, run `cargo fmt --all` and review the changes.
 Link the Linear issue in the PR, summarise the change and report which checks
 you ran and how they went. After review, squash merge into trunk using a
 Conventional Commits message.
+
+Foreman milestone PRs are the exception: merge them with "Create a merge commit". Foreman
+counts a milestone as landed only when its audited commit is in `main`'s history, and a
+squash merge removes it.
