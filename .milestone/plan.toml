@@ -8,6 +8,10 @@ protected = [
   "docs/design.md",
   "AGENTS.md",
   ".github/workflows/ci.yml",
+  "rust-toolchain.toml",
+  "crates/scn-core/src/lib.rs",
+  "crates/scenima/src/main.rs",
+  "CONTRIBUTING.md",
   "tools/foreman/codex-coder.sh",
   "tests/foundation/py.sh",
   "tests/risk-spikes/common.py",
@@ -189,6 +193,10 @@ owns = [
   "docs/spikes/s2-editor.md",
 ]
 context = ["docs/design.md", "AGENTS.md", "tests/risk-spikes/check_editor.py", "crates/scenima/src/main.rs"]
+
+# Foundation landed (audited at 3f18408, in main's history): the pinned toolchain, the CI workflow and the two crates.
+[prerequisites]
+foundation = [".github/workflows/ci.yml", "rust-toolchain.toml", "crates/scn-core/src/lib.rs", "crates/scenima/src/main.rs", "CONTRIBUTING.md"]
 
 [coverage.S1]
 tasks = ["reader"]
