@@ -1,4 +1,5 @@
-"""Stand-in decoder for the negative controls. FAKE_MODE: good, rgba (wrong channel order), short (599 frames).
+"""Stand-in decoder for the negative controls. FAKE_MODE: good, rgba (wrong channel order), short (599 frames),
+oneframe (the player shows one frame).
 Bench: fake_decode.py bench --backend B --frame N --dump PATH CLIP. Player: fake_decode.py play --backend B ..."""
 import json
 import os
@@ -9,7 +10,8 @@ mode = os.environ.get("FAKE_MODE", "good")
 args = sys.argv[1:]
 backend = args[args.index("--backend") + 1]
 if args[0] == "play":
-    print(json.dumps({"backend": backend, "presented": 300, "late": 0, "dropped": 0, "fps": 60.0}))
+    shown = 1 if mode == "oneframe" else 297
+    print(json.dumps({"backend": backend, "presented": shown, "late": 2, "dropped": 3, "fps": 59.6}))
     sys.exit()
 frame, dump, clip = int(args[args.index("--frame") + 1]), args[args.index("--dump") + 1], args[-1]
 raw = subprocess.run(["ffmpeg", "-v", "error", "-i", clip, "-vf", f"select=eq(n\\,{frame})", "-frames:v", "1",

@@ -38,6 +38,7 @@ sed '/^## Method/d' "$tmp/s1.md" > "$tmp/s1_heading.md"
 export SPIKE_READER="$reader"
 expect pass reader_good env FAKE_MODE=good SPIKE_FINDINGS="$tmp/s1.md" $py "$here/check_reader.py"
 expect fail reader_wrong_tier env FAKE_MODE=flip SPIKE_FINDINGS="$tmp/s1.md" $py "$here/check_reader.py"
+expect fail reader_wrong_construct env FAKE_MODE=construct SPIKE_FINDINGS="$tmp/s1.md" $py "$here/check_reader.py"
 expect fail reader_locked_sum env FAKE_MODE=badsum SPIKE_FINDINGS="$tmp/s1.md" $py "$here/check_reader.py"
 expect fail reader_unquoted_summary env FAKE_MODE=good SPIKE_FINDINGS="$tmp/s1_one.md" $py "$here/check_reader.py"
 expect fail reader_bad_verdict env FAKE_MODE=good SPIKE_FINDINGS="$tmp/s1_verdict.md" $py "$here/check_reader.py"
@@ -46,12 +47,14 @@ unset SPIKE_READER
 
 # S3 worker (needs the spike's Python environment, made by the readiness setup)
 doc "$tmp/s3.md" "Holds with changes"
-export SPIKE_WORKER="$vpy $here/fakes/fake_worker.py" SPIKE_FINDINGS="$tmp/s3.md"
+export SPIKE_WORKER="$vpy $here/fakes/fake_worker.py" SPIKE_FINDINGS="$tmp/s3.md" SPIKE_WORKER_RUST="true"
 expect pass worker_good env FAKE_MODE=good "$vpy" "$here/check_worker.py"
 expect fail worker_offset env FAKE_MODE=offset "$vpy" "$here/check_worker.py"
 expect fail worker_no_error_reply env FAKE_MODE=noerror "$vpy" "$here/check_worker.py"
 expect fail worker_wrong_colour env FAKE_MODE=colour "$vpy" "$here/check_worker.py"
-unset SPIKE_WORKER
+expect fail worker_slow_warm_frame env FAKE_MODE=slow "$vpy" "$here/check_worker.py"
+expect fail worker_rust_client env FAKE_MODE=good SPIKE_WORKER_RUST="false" "$vpy" "$here/check_worker.py"
+unset SPIKE_WORKER SPIKE_WORKER_RUST
 
 # S4 decode
 doc "$tmp/s4.md" Holds
@@ -60,17 +63,20 @@ export SPIKE_DECODE_BENCH="$py $here/fakes/fake_decode.py bench" SPIKE_DECODE_PL
 expect pass decode_good env FAKE_MODE=good $py "$here/check_decode.py"
 expect fail decode_channel_order env FAKE_MODE=rgba $py "$here/check_decode.py"
 expect fail decode_frame_count env FAKE_MODE=short $py "$here/check_decode.py"
+expect fail decode_player_pacing env FAKE_MODE=oneframe $py "$here/check_decode.py"
 unset SPIKE_DECODE_BENCH SPIKE_DECODE_PLAY
 
 # S2 editor
 doc "$tmp/s2.md" Fails
 printf '[dependencies]\ngpui-component = { workspace = true }\n' > "$tmp/editor.toml"
 printf '[dependencies]\ngpui = { workspace = true }\n' > "$tmp/editor_plain.toml"
-export SPIKE_EDITOR_TEST="$py $here/fakes/fake_editor.py test" SPIKE_EDITOR_DISPLAYS="$py $here/fakes/fake_editor.py displays" \
+export SPIKE_EDITOR_TEST="$py $here/fakes/fake_editor.py test" SPIKE_EDITOR_BIN="$py $here/fakes/fake_editor.py run" \
        SPIKE_FINDINGS="$tmp/s2.md"
 expect pass editor_good env FAKE_MODE=good SPIKE_EDITOR_MANIFEST="$tmp/editor.toml" $py "$here/check_editor.py"
 expect fail editor_missing_test env FAKE_MODE=missing SPIKE_EDITOR_MANIFEST="$tmp/editor.toml" $py "$here/check_editor.py"
 expect fail editor_no_display env FAKE_MODE=nodisplay SPIKE_EDITOR_MANIFEST="$tmp/editor.toml" $py "$here/check_editor.py"
+expect fail editor_not_full_screen env FAKE_MODE=windowed SPIKE_EDITOR_MANIFEST="$tmp/editor.toml" $py "$here/check_editor.py"
+expect fail editor_wrong_size env FAKE_MODE=wrongsize SPIKE_EDITOR_MANIFEST="$tmp/editor.toml" $py "$here/check_editor.py"
 expect fail editor_not_gpui_component env FAKE_MODE=good SPIKE_EDITOR_MANIFEST="$tmp/editor_plain.toml" $py "$here/check_editor.py"
 
 # Linear map

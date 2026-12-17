@@ -66,12 +66,22 @@ inputs = [
   "tests/risk-spikes/fakes/fake_worker.py",
   "tests/risk-spikes/fakes/fake_decode.py",
   "tests/risk-spikes/fakes/fake_editor.py",
+  "tests/risk-spikes/vocabulary.toml",
+  "tests/risk-spikes/fixtures/tiers_deck.py",
+  "tests/risk-spikes/fixtures/tiers_manim.py",
+  "tests/risk-spikes/fixtures/worker_slide.py",
+  "tests/risk-spikes/linear_issues.toml",
   "tests/foundation/py.sh",
   "spikes/worker/python/pyproject.toml",
   "spikes/worker/python/uv.lock",
   "spikes/worker/python/.python-version",
 ]
-remedy = "Install Rust 1.100.1 with rustfmt and clippy, git, Python 3.11 or newer, uv, ffmpeg with libx264 and its development libraries (brew install ffmpeg pkg-config), TeX with latex and dvisvgm, and on macOS full Xcode with the Metal toolchain. The setup step then runs uv sync --frozen in spikes/worker/python (downloads Python 3.12 and Manim 0.22.1, about 250 MB, into the uv cache) and cargo fetch (crates into the cargo cache). Both need network."
+# Dependency evidence (planning, 2026-12-17): a scratch crate with gpui =0.3.0, gpui-component =1.0.0, tree-sitter 0.27,
+# tree-sitter-python 0.25, ffmpeg-next 9.1 (against the local FFmpeg 9.1, libavcodec 63) and objc2-av-foundation /
+# objc2-core-media / objc2-core-video 0.3.2 passes cargo check on Rust 1.100.1 with a single gpui version in the tree.
+# These crates are not in Cargo.lock yet: each task adds its own, so implementation needs network. The coder has it
+# (tools/foreman/codex-coder.sh enables network in Codex's workspace-write sandbox; tested with a request to crates.io).
+remedy = "Install Rust 1.100.1 with rustfmt and clippy, git, Python 3.11 or newer, uv, ffmpeg with libx264 and its development libraries (brew install ffmpeg pkg-config), TeX with latex and dvisvgm, and on macOS full Xcode with the Metal toolchain. The setup step then runs uv sync --frozen in spikes/worker/python (downloads Python 3.12 and Manim 0.22.1, about 250 MB, into the uv cache) and cargo fetch (crates into the cargo cache). Both need network. The tasks add new crates (tree-sitter, gpui-component, ffmpeg-next, objc2 AVFoundation), so the coder needs network too: run with --coder set to the absolute path of tools/foreman/codex-coder.sh."
 
 [execution]
 parallel = 1
@@ -84,7 +94,7 @@ Add the workspace member spikes/reader: crate spike-reader (binary plus library)
 Commands (output on stdout, nothing else):
   spike-reader statements --lang deck|manim --vocab FILE PATH...   one JSON object per line: {"file","line","tier","construct"}
   spike-reader summary --lang deck|manim --vocab FILE PATH...      one JSON object: {"language","files","statements","tier1","tier2","tier3","locked"}
-PATH may be a file or a directory (all *.py below it, sorted). "files" counts the .py files read. "locked" maps a construct name to its count over tier-3 statements and must add up to tier3. "construct" is the called name for a call statement (for example "forecast_pair", "add_updater") and the statement kind otherwise ("for", "if", "with", "assign", "tuple-assign", ...).
+PATH may be a file or a directory (all *.py below it, sorted). "files" counts the .py files read. "locked" maps a construct name to its count over tier-3 statements and must add up to tier3. "construct" names what the statement is: for a call statement or an assignment of a call, the called name (the last name of the callee: "forecast_pair", "Axes", "move_to" for self.d.move_to(...), "add_updater", "custom", "run_code"); for an assignment of anything else "assign"; for a tuple target "tuple-assign"; for compound statements "for", "if", "with", "while", "try". The labelled fixtures give the expected construct for every tier-3 statement and the check compares it.
 Rules, read with tests/risk-spikes/README.md and tests/risk-spikes/vocabulary.toml (the [deck] or [manim] table):
 - Counted statements: the statements directly in the body of a method whose name is in `scopes`, defined directly in a class body. A compound statement (for, if, with, while, try) counts once, with its body. Docstrings and `pass` are not counted. Nothing else is counted.
 - Tier 3 (locked): any statement that is not a vocabulary statement, and any statement whose own call is an `escape` name (bare or as self.<name>).
@@ -120,6 +130,7 @@ Worker: python -m scenima_spike.worker (with PYTHONPATH=spikes/worker/python) re
   The worker stays warm between requests (Manim imported once). Rendering the frame at a step must not render the whole video: skip animations to the end of the step and capture one frame.
 Rust: workspace member spikes/worker, crate spike-worker (library): WorkerClient that spawns the worker (python path from SCENIMA_SPIKE_PYTHON, default spikes/worker/python/.venv/bin/python relative to the workspace root), sends render_frame and parses the reply into typed structs, with an #[ignore] integration test tests/render.rs that renders tests/risk-spikes/fixtures/worker_slide.py at step 1 and asserts the panel's bounds. Add "spikes/worker" to the workspace members; keep the others.
 Write docs/spikes/s3-worker.md with ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design: cold start time, warm frame time per step (median of 5), bounds accuracy, how bounds of text and formulas were measured, what the full slide language would need. Verdict starts with "Holds", "Holds with changes" or "Fails".
+The worker check also requires each warm frame (any request after the first) to report at most 1500 ms, no .mp4 written anywhere in the checkout or the temp directory during the check, and cargo test -p spike-worker -- --include-ignored to pass.
 Must pass fmt, clippy -D warnings, tests, and the worker check (tests/risk-spikes/check_worker.py)."""
 checks = ["fmt", "clippy", "test", "worker"]
 after = ["reader"]
@@ -148,6 +159,7 @@ Binaries (JSON on stdout, nothing else):
   decode-play --backend avf|ffmpeg --seconds S FILE  opens a GPUI window and plays the clip at its frame rate for S seconds (looping), decoding on a background thread into a small frame queue and presenting each frame as a GPUI image; prints {"backend","presented","late","dropped","fps"} on exit (late: shown more than one frame period after its due time; dropped: never shown).
 Add "spikes/decode" to the workspace members; keep the others. gpui = { workspace = true }.
 The check generates its 1080p60 test clip with the ffmpeg CLI into target/spike-clips and compares frame 300 with the CLI's own decode.
+The check also requires the player's numbers to be consistent: presented + dropped within 10% of 300 (5 s at 60 fps) and late <= presented. The defense deck renders at 30 fps, so 60 fps is the stricter test; say so in the findings.
 Write docs/spikes/s4-decode.md with ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design: a table of both backends (decode fps, p50/p99, player late and dropped frames, CPU if measured), the licensing consequences (the Homebrew FFmpeg is a GPL build; what shipping each backend would mean, LGPL dynamic linking, AVFoundation on macOS only, what Linux would use), and the recommended decoder per platform. Verdict starts with "Holds", "Holds with changes" or "Fails".
 Must pass fmt, clippy -D warnings, tests, and the decode check (tests/risk-spikes/check_decode.py, which opens a player window for 5 s per backend)."""
 checks = ["fmt", "clippy", "test", "decode"]
@@ -178,8 +190,8 @@ Tests (gpui's headless test support, cargo test -p spike-editor; tests that need
   user_undo_survives_patch           typing, then a patch, then undo twice reverts the patch and then the typing
   redo_reapplies_patch               redo after undoing a patch reapplies it
 If gpui-component cannot do one of these through its API, wrap it (own undo grouping, cursor remapping) and say so in the findings.
-Binary: spike-editor opens a window with the editor on a sample slide file; spike-editor --list-displays prints a JSON array of displays [{"id","width","height","primary"}] and exits; spike-editor --fullscreen --display ID opens the window full screen on that display.
-Write docs/spikes/s2-editor.md with ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design: what gpui-component's editor does well and badly for slide code (highlighting, large files, IME, find, multi-cursor), how patches keep cursor and undo, and how full screen on a chosen display works. Verdict starts with "Holds", "Holds with changes" or "Fails". Owner checks (not automated): full screen on the built-in display now, and on a second display once one is connected.
+Binary: spike-editor opens a window with the editor on a sample slide file; spike-editor --list-displays prints a JSON array of displays [{"id","width","height","primary"}] (ids and sizes as GPUI reports them, in points) and exits; spike-editor --fullscreen --display ID opens the window full screen on that display; adding --report makes it print {"display","fullscreen","width","height"} once the window is full screen (its size in the same units) and exit. The check runs --report on the first listed display.
+Write docs/spikes/s2-editor.md with ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design: what gpui-component's editor does well and badly for slide code (highlighting, large files, IME, find, multi-cursor), how patches keep cursor and undo, and how full screen on a chosen display works. Verdict starts with "Holds", "Holds with changes" or "Fails". Owner check (not automated): full screen on a second display once one is connected; the built-in display is checked automatically.
 Must pass fmt, clippy -D warnings, tests, and the editor check (tests/risk-spikes/check_editor.py)."""
 checks = ["fmt", "clippy", "test", "editor"]
 after = ["decode"]

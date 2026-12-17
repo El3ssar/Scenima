@@ -48,8 +48,11 @@ for backend in BACKENDS:
 
     play = json.loads(run([*PLAY, "--backend", backend, "--seconds", "5", str(CLIP)]))
     need = {"backend", "presented", "late", "dropped", "fps"}
-    if not need <= play.keys() or play["presented"] <= 0:
-        fail(f"{backend}: player output {play} lacks {sorted(need - play.keys())} or presented nothing")
+    if not need <= play.keys() or not all(isinstance(play[k], (int, float)) for k in need - {"backend"}):
+        fail(f"{backend}: player output {play} lacks numeric {sorted(need - {'backend'})}")
+    due = 5 * 60  # 5 s of a 60 fps clip
+    if not (0.9 * due <= play["presented"] + play["dropped"] <= 1.1 * due) or not 0 <= play["late"] <= play["presented"]:
+        fail(f"{backend}: player numbers are inconsistent with 5 s at 60 fps (presented + dropped ~ {due}): {play}")
     print(f"ok: {backend} player presented {play['presented']}, late {play['late']}, dropped {play['dropped']}")
 
 findings("docs/spikes/s4-decode.md", must_mention=["AVFoundation", "FFmpeg", "licen"])

@@ -16,18 +16,18 @@ CORPORA = {"deck": ("tests/fixtures/defense/slides", 1300, 1900), "manim": ("tes
 for lang, fixture in FIXTURES.items():
     expected = {}
     for number, line in enumerate((ROOT / fixture).read_text(encoding="utf-8").splitlines(), 1):
-        if m := re.search(r"# expect: ([123])\s*$", line):
-            expected[number] = int(m.group(1))
+        if m := re.search(r"# expect: ([123])(?: (\S+))?\s*$", line):
+            expected[number] = (int(m.group(1)), m.group(2))
     got = {}
     for raw in run([*READER, "statements", "--lang", lang, "--vocab", VOCAB, fixture]).splitlines():
         if raw.strip():
             row = json.loads(raw)
             if not {"file", "line", "tier", "construct"} <= row.keys():
                 fail(f"statement row lacks fields: {row}")
-            got[row["line"]] = row["tier"]
+            got[row["line"]] = (row["tier"], row["construct"] if row["tier"] == 3 else None)
     if got != expected:
         diff = sorted(set(got.items()) ^ set(expected.items()))
-        fail(f"{fixture}: tiers differ from the labels at (line, tier): {diff}")
+        fail(f"{fixture}: tiers or locked constructs differ from the labels at (line, (tier, construct)): {diff}")
     print(f"ok: {lang} fixture, {len(expected)} labelled statements")
 
 summaries = {}

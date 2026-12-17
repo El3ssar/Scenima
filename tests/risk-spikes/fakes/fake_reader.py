@@ -1,4 +1,5 @@
-"""Stand-in reader for the negative controls. FAKE_MODE: good, flip (one wrong tier), badsum (locked != tier3)."""
+"""Stand-in reader for the negative controls. FAKE_MODE: good, flip (one wrong tier), construct (one wrong locked
+construct), badsum (locked != tier3)."""
 import json
 import os
 import re
@@ -14,14 +15,16 @@ while rest:
     else:
         paths.append(rest.pop(0))
 if args[0] == "statements":
-    flipped = False
+    flipped = renamed = False
     for path in paths:
         for n, line in enumerate(open(path, encoding="utf-8"), 1):
-            if m := re.search(r"# expect: ([123])\s*$", line):
-                tier = int(m.group(1))
+            if m := re.search(r"# expect: ([123])(?: (\S+))?\s*$", line):
+                tier, construct = int(m.group(1)), m.group(2) or "call"
+                if mode == "construct" and tier == 3 and not renamed:
+                    construct, renamed = "other", True
                 if mode == "flip" and not flipped:
                     tier, flipped = tier % 3 + 1, True
-                print(json.dumps({"file": path, "line": n, "tier": tier, "construct": "x"}))
+                print(json.dumps({"file": path, "line": n, "tier": tier, "construct": construct}))
 else:
     n = 1600 if lang == "deck" else 400
     locked = {"call:other": n // 4 + (1 if mode == "badsum" else 0)}

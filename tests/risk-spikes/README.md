@@ -2,7 +2,8 @@
 
 Protected acceptance for the risk-spikes milestone (`.milestone/plan.toml`). Each check runs the real spike tool,
 or a fake from `fakes/` when its environment variable overrides the command (`SPIKE_READER`, `SPIKE_WORKER`,
-`SPIKE_DECODE_BENCH`, `SPIKE_DECODE_PLAY`, `SPIKE_EDITOR_TEST`, `SPIKE_EDITOR_DISPLAYS`, `SPIKE_FINDINGS`);
+`SPIKE_WORKER_RUST`, `SPIKE_DECODE_BENCH`, `SPIKE_DECODE_PLAY`, `SPIKE_EDITOR_TEST`, `SPIKE_EDITOR_BIN`,
+`SPIKE_EDITOR_MANIFEST`, `SPIKE_FINDINGS`);
 `negative_controls.sh` uses the fakes to show every check rejects bad output.
 
 ## S1 tiers

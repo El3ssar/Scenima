@@ -12,10 +12,12 @@ import sys as _sys  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
 
 _sys.path.insert(0, str(_Path(__file__).resolve().parent))
-from common import ROOT, command, fail, findings
+from common import ROOT, command, fail, findings, run
 
 PY = ROOT / "spikes/worker/python/.venv/bin/python"
 WORKER = command("SPIKE_WORKER", [str(PY), "-m", "scenima_spike.worker"])
+RUST = command("SPIKE_WORKER_RUST", ["cargo", "test", "-p", "spike-worker", "--", "--include-ignored"])
+WARM_MS = 1500  # a warm frame must come from one captured frame, not a rendered video
 FIXTURE = str(ROOT / "tests/risk-spikes/fixtures/worker_slide.py")
 TOL = 3
 
@@ -41,7 +43,9 @@ def call(i, method, params):
 
 
 out = Path(tempfile.mkdtemp())
+started = time.time()
 frames = {}
+warm = []
 try:
     for step in (0, 1, 2):
         t = time.monotonic()
@@ -53,6 +57,8 @@ try:
         if (r.get("width"), r.get("height")) != (1920, 1080) or not isinstance(r.get("ms"), (int, float)):
             fail(f"step {step}: bad frame header {r}")
         frames[step] = {o["name"]: o for o in r["objects"]}
+        if step:
+            warm.append(r["ms"])
         print(f"step {step}: {r['ms']:.0f} ms reported, {1000 * (time.monotonic() - t):.0f} ms round trip")
     bad = call(9, "render_frame", {"file": FIXTURE, "slide": "Missing", "step": 0, "out": str(out / "x.png")})
     if "error" not in bad or not bad["error"].get("message"):
@@ -60,6 +66,7 @@ try:
     alive = call(10, "render_frame", {"file": FIXTURE, "slide": "Probe", "step": 0, "out": str(out / "again.png")})
     if "result" not in alive:
         fail("the worker must keep serving after an error")
+    warm.append(alive["result"]["ms"])
     call(11, "shutdown", {})
     try:
         proc.wait(timeout=30)
@@ -104,6 +111,17 @@ for step, (x, y), colour in ((0, (960, 540), (0x33, 0x66, 0xFF)), (1, (1160, 440
     px = img.getpixel((x, y))
     if any(abs(a - b) > 24 for a, b in zip(px, colour)):
         fail(f"step {step}: pixel {(x, y)} is {px}, expected the panel colour {colour}")
+
+if max(warm) > WARM_MS:
+    fail(f"warm frames took {warm} ms; at most {WARM_MS} ms each (render one frame, not the video)")
+videos = [p for base in (ROOT, out, Path(tempfile.gettempdir())) for p in base.rglob("*.mp4")
+          if "target" not in p.parts and p.stat().st_mtime >= started]
+if videos:
+    fail(f"rendering frames wrote video files: {videos[:3]}")
+print(f"ok: warm frames {', '.join(f'{m:.0f}' for m in warm)} ms, no video written")
+
+run(RUST)
+print("ok: Rust WorkerClient integration test")
 
 findings("docs/spikes/s3-worker.md", must_mention=["cold", "warm"])
 print("worker ok")

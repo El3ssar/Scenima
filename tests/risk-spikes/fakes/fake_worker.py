@@ -1,4 +1,4 @@
-"""Stand-in worker for the negative controls. FAKE_MODE: good, offset (panel 10 px off), noerror, colour."""
+"""Stand-in worker for the negative controls. FAKE_MODE: good, offset (panel 10 px off), noerror, colour, slow."""
 import json
 import os
 import sys
@@ -25,5 +25,5 @@ for line in sys.stdin:
     objects = [{"name": "panel", "visible": True, "x": px, "y": py, "w": 400, "h": 200},
                {"name": "title", "visible": step < 2, "x": 120, "y": 100, "w": 200, "h": 50},
                {"name": "eq", "visible": step >= 1, "x": 120, "y": 300, "w": 300, "h": 60}]
-    print(json.dumps({"id": i, "result": {"png": params["out"], "width": 1920, "height": 1080, "ms": 1.0,
+    print(json.dumps({"id": i, "result": {"png": params["out"], "width": 1920, "height": 1080, "ms": 5000.0 if mode == "slow" else 1.0,
                                           "objects": objects}}), flush=True)
