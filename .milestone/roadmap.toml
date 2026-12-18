@@ -31,13 +31,14 @@ W5 = "The Python worker only runs for decks created on this machine, until the t
 W4 = "A basic HTML export plays the deck in a browser."
 
 [[milestones]]
-id = "trust"
-goal = "Opening someone else's deck can never run code without your consent."
-areas = ["trust"]
+id = "sharing"
+goal = "Checks stay fast, and a deck you send opens and presents at once on another Mac."
+areas = ["dev-loop", "sharing"]
 after = ["walking-skeleton"]
 [milestones.commitments]
-T1 = "An untrusted deck only plays embedded renders and starts no Python worker."
-T2 = "Trust comes only from the local store and is lost when any executable content changes."
+S1 = "Every check run (a task's checks, the final acceptance, CI) finishes within 5 minutes, and a check whose inputs are unchanged is skipped."
+S2 = "Every save stores the deck's renders, so a deck opened on another Mac presents at once with no rendering."
+S3 = "The trust gate is gone; the first open of a deck made elsewhere shows a one-time notice that decks run Python."
 
 [[milestones]]
 id = "editing"
@@ -74,7 +75,7 @@ D3 = "Images, video, plots, code blocks, lists and tables can be authored visual
 id = "ai"
 goal = "Any provider, local model or the user's Claude Code or Codex can build and edit decks."
 areas = ["ai-integration"]
-after = ["editing", "trust"]
+after = ["editing", "sharing"]
 [milestones.commitments]
 I1 = "One MCP tool surface covers the deck, and every agent turn is one undo step with a change summary."
 I2 = "The built-in chat works with API keys and local OpenAI-compatible models, keys in the OS keychain."
@@ -95,7 +96,7 @@ goal = "Give the talk from Scenima and share it as HTML or PPTX."
 areas = ["presenting", "export-html", "export-pptx", "cli"]
 after = ["animation"]
 [milestones.commitments]
-P1 = "Speaker view, clicker input, back to the previous step's last frame, and rehearsal timing work, and a present-ready .scn plays without Python."
+P1 = "Speaker view, clicker input, back to the previous step's last frame, and rehearsal timing work."
 P2 = "HTML export is self-contained and offline with the same step, loop and back behaviour."
 P3 = "PPTX export autoplays one video per step with notes and opens in PowerPoint and Keynote."
 P4 = "The CLI renders and exports decks and serves MCP."
