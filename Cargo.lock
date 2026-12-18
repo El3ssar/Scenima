@@ -5231,9 +5231,19 @@ dependencies = [
 name = "scenima"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "async-channel",
  "gpui",
+ "gpui-component",
  "gpui_platform",
+ "image",
  "scn-core",
+ "scn-media",
+ "scn-runtime",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]
