@@ -5233,11 +5233,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "clap",
  "gpui",
  "gpui-component",
  "gpui_platform",
  "image",
  "scn-core",
+ "scn-export",
  "scn-media",
  "scn-runtime",
  "serde",
@@ -5287,6 +5289,19 @@ dependencies = [
  "tree-sitter-python 0.25.0",
  "uuid",
  "zip",
+]
+
+[[package]]
+name = "scn-export"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "scn-core",
+ "scn-runtime",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

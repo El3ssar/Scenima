@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
+scn-export = { path = "../scn-export" }
 gpui = { workspace = true }
 gpui_platform = { workspace = true }
 scn-core = { path = "../scn-core" }

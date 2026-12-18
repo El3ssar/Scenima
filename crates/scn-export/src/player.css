@@ -1,0 +1,13 @@
+body {
+    margin: 0;
+    height: 100vh;
+    display: grid;
+    place-items: center;
+    background: black;
+}
+
+video {
+    width: min(100vw, 100vh * 16 / 9);
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+}

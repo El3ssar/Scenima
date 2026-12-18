@@ -1,28 +1,25 @@
 mod app;
 mod automation;
 mod canvas;
+mod cli;
 mod deck_view;
 mod displays;
 mod menu;
 mod present;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use automation::{Events, Script};
 use gpui::{AppContext, QuitMode, WindowOptions};
 
 fn main() -> Result<()> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    let args: Vec<_> = args.iter().map(String::as_str).collect();
-    let script = match args.as_slice() {
-        ["--version"] => {
-            println!("scenima {}", env!("CARGO_PKG_VERSION"));
-            return Ok(());
-        }
-        ["--automation", path] => Some(Script::read(path).unwrap_or_else(|e| automation::fatal(e))),
-        [] | ["--list-displays"] => None,
-        _ => bail!("Usage: scenima [--version | --list-displays | --automation SCRIPT.json]"),
-    };
-    let list = args == ["--list-displays"];
+    let args = cli::parse();
+    if let Some(("export", export)) = args.subcommand() {
+        return cli::export(export);
+    }
+    let script = args
+        .get_one::<String>("automation")
+        .map(|path| Script::read(path).unwrap_or_else(|e| automation::fatal(e)));
+    let list = args.get_flag("list-displays");
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
