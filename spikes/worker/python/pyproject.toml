@@ -1,9 +1,0 @@
-[project]
-name = "scenima-worker-spike"
-version = "0.0.0"
-description = "Risk spike S3: render the frame at a step and return per-object bounds."
-requires-python = "==3.12.*"
-dependencies = ["manim==0.22.1"]
-
-[tool.uv]
-package = false

@@ -1,4 +1,4 @@
-"""Acceptance (F1): workspace shape — two crates, edition 2024, pinned toolchain, gpui pinned and app-only."""
+"""Acceptance (F1): workspace shape — five crates, edition 2024, pinned toolchain, gpui pinned and app-only."""
 import pathlib
 import re
 import sys
@@ -17,18 +17,19 @@ root = load("Cargo.toml")
 ws = root.get("workspace")
 if not isinstance(ws, dict):
     sys.exit("Cargo.toml has no [workspace]")
+expected = ["scenima", "scn-core", "scn-export", "scn-media", "scn-runtime"]
 crates = sorted(p.parent.name for p in pathlib.Path("crates").glob("*/Cargo.toml"))
-if crates != ["scenima", "scn-core"]:
-    problems.append(f"expected exactly crates scenima and scn-core, found {crates}")
+if crates != expected:
+    problems.append(f"expected exactly {expected}, found {crates}")
 members = ws.get("members", [])
-if not {"crates/scenima", "crates/scn-core"} <= set(members):
-    problems.append(f"workspace members must include the two crates, got {members}")
+if sorted(members) != [f"crates/{name}" for name in expected]:
+    problems.append(f"workspace members must be exactly the five crates, got {members}")
 if "package" in root:
     problems.append("the root Cargo.toml must not define a [package]")
 
 ws_edition = ws.get("package", {}).get("edition")
 manifests = {}
-for name in ("scn-core", "scenima"):
+for name in expected:
     m = load(f"crates/{name}/Cargo.toml")
     manifests[name] = m
     ed = m.get("package", {}).get("edition")
@@ -63,15 +64,16 @@ def uses_gpui(m):
 
 if manifests["scenima"].get("dependencies", {}).get("gpui") != {"workspace": True}:
     problems.append("crates/scenima must use gpui = { workspace = true }")
-if uses_gpui(manifests["scn-core"]):
-    problems.append("crates/scn-core must not depend on gpui")
+for name, manifest in manifests.items():
+    if name != "scenima" and uses_gpui(manifest):
+        problems.append(f"crates/{name} must not depend on gpui")
 
 lock = pathlib.Path("Cargo.lock")
 if not lock.is_file() or 'name = "gpui"' not in lock.read_text(encoding="utf-8"):
     problems.append("Cargo.lock missing or does not lock gpui")
 
-lib = pathlib.Path("crates/scn-core/src/lib.rs")
-src = lib.read_text(encoding="utf-8") if lib.is_file() else ""
+sources = pathlib.Path("crates/scn-core/src").rglob("*.rs")
+src = "\n".join(path.read_text(encoding="utf-8") for path in sources if path.is_file())
 if not re.search(r"(?m)^\s*pub\s+fn\s+\w+", src):
     problems.append("scn-core has no public function")
 if not re.search(r"#\[test\]", src):
