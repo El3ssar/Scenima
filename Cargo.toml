@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/scn-core", "crates/scenima", "spikes/reader", "spikes/worker", "spikes/decode", "spikes/editor"]
+members = ["crates/scn-core", "crates/scn-runtime", "crates/scenima", "spikes/reader", "spikes/worker", "spikes/decode", "spikes/editor"]
 resolver = "3"
 
 [workspace.package]
@@ -11,12 +11,14 @@ gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 gpui-component = "=1.0.0"
 hex = "0.4"
+scn-core = { path = "crates/scn-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
 toml = "1"
+tracing = "0.1"
 tree-sitter = "0.27"
 tree-sitter-python = "0.25"
 uuid = { version = "1", features = ["v4", "serde"] }
