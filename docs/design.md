@@ -17,8 +17,8 @@ This document describes the **current** design only. When a decision changes, re
 - **Editing:** a canvas, an inspector, an in-app code editor, plus edits from external editors and agents.
 - **Animation:** click steps, a per-step timeline, loop steps, "back" to the previous step's last frame, and carry-over between slides.
 - **Look:** deck themes built from tokens, a template gallery, and an outstanding app UI in dark and light.
-- **Presenting:** a speaker view, clicker support and rehearsal timing. A present-ready `.scn` plays without Python.
-- **Safety:** decks from other people can't run code until you trust them.
+- **Presenting:** a speaker view, clicker support and rehearsal timing. A `.scn` carries its renders, so it plays without Python.
+- **Safety:** a deck's code runs like your own code, as in Manimble. The first time you open a deck made elsewhere, Scenima says once that it runs Python on your Mac and that you should open decks only from people you trust.
 - **AI:** one tool surface, offered through a built-in chat, your own Claude Code or Codex, or an opt-in local endpoint.
 - **Export:** HTML and PPTX, both video-based.
 - **Release:** signed macOS builds, Linux packages, auto-update and opt-in crash reports.
@@ -95,9 +95,9 @@ A `.scn` holds:
 - the theme
 - the editor sidecar
 - assets, stored by content hash
-- optionally, the final-quality renders
+- the final-quality renders, stored on every save
 
-A deck that includes its renders is *present-ready*: it plays in Scenima without Python. Writing is deterministic, so the same deck always produces the same bytes.
+Every save stores the renders the deck already has, under their content-addressed cache names (D8), uncompressed and copied as bytes, so saving stays fast and never waits for rendering. Opening a deck copies them into the local render cache. A render made from other code, another theme or asset, or another runtime has another key, so it is never used and that slide renders again. A deck you send therefore opens and presents at once on another Mac, without Python. Writing is deterministic, so the same deck always produces the same bytes. Readers still open older format versions.
 
 ### D7 · Python runs in an app-managed runtime, out of process
 
@@ -132,13 +132,14 @@ The decode spike (`docs/spikes/s4-decode.md`) measured both at 1080p60 on macOS.
 - **Crates.** The workspace starts minimal, and crates are added when a milestone needs them.
 - **Engineering conventions.** `thiserror` in libraries, `anyhow` in the app, `tracing` for logs, and secrets never logged.
 
-### D11 · Trust
+### D11 · Deck code runs like your own
 
-- A deck runs Python only if it is trusted.
-- Trust lives only in the user's local trust store, never in the file.
-- Trust is keyed by deck ID plus a hash of **all** executable content. Any change to the code asks for trust again.
-- An untrusted deck can still be viewed and presented from its embedded renders.
-- AI tools refuse to run code in an untrusted deck.
+- A deck's Python runs like code you wrote. There is no trust gate, no view-only mode and no sandbox. This is Manimble's model.
+- The first time a machine opens a deck it didn't create, Scenima shows a one-time, non-blocking notice: the deck runs Python code on this Mac, so open decks only from people you trust. It has a Dismiss button, and the deck renders at once anyway.
+- Scenima records the IDs of decks created or opened on this machine in a small local store, so the notice shows once per deck. Nothing about this goes into the file.
+- AI tools run a deck's code the same way.
+
+*Why:* a deck is code, so it is shared like code. A trust gate only made shared decks look broken: they opened blank until you trusted them, and trust had to be renewed after every edit. Real protection would need a sandbox around Python and Manim, which is far out of scope. One honest notice, plus renders stored in the file (D6), makes a shared deck open and present at once.
 
 ### D12 · AI: one tool surface, three ways in
 
@@ -161,14 +162,15 @@ External agents keep their own shell and file tools, and the docs say so plainly
 - **Plan.** Foreman runs the plan: capability map, then roadmap, then a Q&A and plan per milestone, then the run.
 - **Linear.** Linear holds only the current milestone's tasks. They are created after that milestone's Q&A. When the milestone completes, Linear is emptied and the next milestone's tasks are added.
 - **GitHub.** Trunk-based development with Conventional Commits. PRs link their Linear issue. Ordinary PRs are squash-merged. Foreman milestone PRs are merged with a merge commit, because Foreman counts a milestone as landed only when its audited commit is in `main`'s history.
-- **CI.** fmt, clippy (`-D warnings`) and tests on macOS and Linux.
+- **CI.** fmt, clippy (`-D warnings`) and tests on macOS and Linux. Runs whose changes are only docs or check specs are skipped, and a newer push cancels the running one.
+- **Checks.** Every check run (a task's checks, a milestone's acceptance, CI) finishes within 5 minutes. Checks run in parallel over shared, content-addressed caches, and a check whose inputs are unchanged is not run again.
 
 ### D15 · Extensions
 
 An extension adds object types and animation verbs to the slide language. Each one declares typed parameters, which drive the inspector and the timeline. It may add canvas handles, such as dragging graph nodes or axis ranges, and it brings its own render code. Code that uses an extension is fully editable in the GUI instead of locked.
 
 - **Built-in extensions:** matplotlib plots and scripted movies, graphs and networks, and 3D scenes. We use the mechanism ourselves first.
-- **Third-party extensions:** they run code, so they go through trust (D11).
+- **Third-party extensions:** they run code like any deck code (D11).
 - **Later:** a public extension registry.
 
 *Why:* this is how the locked tier shrinks, and it gives others a standard for new ways to draw and animate.
