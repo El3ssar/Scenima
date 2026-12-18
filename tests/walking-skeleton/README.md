@@ -90,7 +90,8 @@ stdin and stdout. Every worker answers:
 | `render_clips` | `{"dir", "slide", "quality": "draft"\|"final", "out_dir"}` | `{"clips": [{"step", "file", "frames", "seconds"}...], "opening": PNG}` |
 
 `opening` is a PNG in `out_dir` of the first step's clip's first frame (the slide's opening picture), at the clips'
-size. `STEP` is `{"name", "seconds", "autoplay", "loop", "transition", "transition_seconds", "animated"}`; the first step
+size, written from the rendered frame handed to the encoder (not decoded from the clip), so it compares with
+`render_frame` PNGs without codec noise. `STEP` is `{"name", "seconds", "autoplay", "loop", "transition", "transition_seconds", "animated"}`; the first step
 is named `start`, and `transition` is `null` for a cut. Steps are addressed by index (0 is `start`) in
 `render_frame`, `render --visible`, the automation's `select` and `frame_shown`; events that report a presenting
 state (the player's events, `step_shown`) give the step's name. Object bounds are in px on the 1920 × 1080 frame, `x, y` the top-left
