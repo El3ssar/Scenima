@@ -1,0 +1,28 @@
+[package]
+name = "scn-media"
+version.workspace = true
+edition.workspace = true
+
+[features]
+ffmpeg = ["dep:ffmpeg-next"]
+
+[dependencies]
+thiserror.workspace = true
+ffmpeg-next = { version = "9", optional = true, default-features = false, features = ["format", "software-scaling"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-av-foundation = { version = "0.3", features = ["objc2-core-media"] }
+objc2-core-media = "0.3"
+objc2-core-video = "0.3"
+objc2-foundation = "0.3"
+
+[dev-dependencies]
+anyhow = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+pico-args = "0.5"
+scn-core.workspace = true
+scn-runtime = { path = "../scn-runtime" }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true

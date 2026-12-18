@@ -4,6 +4,21 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
+scn-export = { path = "../scn-export" }
 gpui = { workspace = true }
 gpui_platform = { workspace = true }
 scn-core = { path = "../scn-core" }
+async-channel = "2"
+anyhow = "1"
+gpui-component.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+scn-media = { path = "../scn-media" }
+scn-runtime = { path = "../scn-runtime" }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
+
+[features]
+ffmpeg = ["scn-media/ffmpeg"]
