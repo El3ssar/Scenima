@@ -16,16 +16,18 @@ Every check is `sh tests/sharing/run.sh NAME` (absolute `/bin/sh`, so Foreman ca
 readiness step: each check prepares what it needs itself, idempotently and quickly, and Foreman may skip a check whose
 inputs are unchanged.
 
-- **Projection.** Foreman runs each check (except `tree` and `linear`, which read the whole checkout or
+- **Projection.** Foreman runs each check (except `tree`, `linear` and `negative`, which read the whole checkout or
   `.milestone/`) in a folder holding only the files listed for it in `[execution] sources`, and reuses a passing
   result in the same run when those files, the command, the environment and the closed inputs
-  (`.milestone/closed-inputs.json`: the toolchain, uv and FFmpeg binaries) are unchanged. Final acceptance always runs
-  fresh. A check never writes into its folder.
+  (`.milestone/closed-inputs.json`: the uv and FFmpeg binaries, by their paths on the owner's Mac; where they are
+  missing a check simply runs) are unchanged. `tree`, `linear` and `negative` are reused only for the same commit.
+  Final acceptance always runs fresh. A check never writes into its folder.
 - **The checks cache** (`SCENIMA_CHECKS`, default `~/Library/Caches/scenima-checks` on macOS,
   `$XDG_CACHE_HOME/scenima-checks` on Linux) holds what outlives a check:
   - `py/`: the check environment (`py/`: Python 3.12, NumPy, Pillow, PyYAML), made by `uv sync --frozen` from uv's
     cache on every run (a no-op when it is current).
-  - `bin/`, `clippy/`, `test/`: one Rust build folder each, with its own lock, a copy of the projection's Rust inputs
+  - `bin/`, `clippy/`, `test/`: one Rust build folder each (`bin/` also has `target-ffmpeg/` for the FFmpeg
+    player), with its own lock, a copy of the projection's Rust inputs
     (`ws/`: `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `crates/`, `python/`, and for `test`
     `tests/walking-skeleton/fixtures/`) and `target/`. Under the lock a check brings `ws/` to the projection's exact
     bytes (only changed files are rewritten, so cargo rebuilds only what changed), builds, and copies the tools it

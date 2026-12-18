@@ -89,10 +89,11 @@ def sync(prefixes, dest):
             path.rmdir()
 
 
-def cargo(kind, args, prefixes=RUST_INPUTS, timeout=1800):
-    """Run cargo in the kind's build folder under its lock; returns (ws, target). Fails the check on error."""
+def cargo(kind, args, prefixes=RUST_INPUTS, timeout=1800, target="target"):
+    """Run cargo in the kind's build folder (the caller holds its lock); returns (ws, target). Fails the check on
+    error."""
     folder = CHECKS / kind
-    ws, target = folder / "ws", folder / "target"
+    ws, target = folder / "ws", folder / target
     sync(prefixes, ws)
     env = dict(os.environ, CARGO_TARGET_DIR=str(target))
     proc = subprocess.run(["cargo", *args], cwd=ws, env=env, timeout=timeout)
@@ -132,8 +133,9 @@ def built(name):
         _built["_out"] = out
     if name == "player-ffmpeg" and name not in _built:
         with locked("bin"):
+            # Its own target folder: the default player's binary is never overwritten by this one.
             _, target = cargo("bin", ["build", "--locked", "-q", "-p", "scn-media", "--features", "ffmpeg",
-                                      "--example", "player"])
+                                      "--example", "player"], target="target-ffmpeg")
             copy(target / "debug" / "examples" / "player", _built["_out"] / "player-ffmpeg")
             _built[name] = _built["_out"] / "player-ffmpeg"
     if name not in _built:
