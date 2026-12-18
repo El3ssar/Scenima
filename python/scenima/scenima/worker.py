@@ -28,7 +28,25 @@ def exit_worker(code=1):
     os._exit(code)
 
 
+def load_deck(**params):
+    from .render import load
+    return load(**params)
+
+
+def render_frame(**params):
+    from .render import render_frame
+    return render_frame(**params)
+
+
+def render_clips(**params):
+    from .clips import render_clips
+    return render_clips(**params)
+
+
 METHODS = {
+    "deck.load": load_deck,
+    "render_frame": render_frame,
+    "render_clips": render_clips,
     "ping": ping,
     "debug.sleep": sleep,
     "debug.exit": exit_worker,
@@ -69,7 +87,7 @@ def serve(output):
                     reply["result"] = handler(**params)
             except TypeError as exc:
                 reply["error"] = {"code": -32602, "message": str(exc)}
-            except Exception as exc:
+            except (Exception, SystemExit) as exc:
                 reply["error"] = {"code": -32000, "message": str(exc)}
 
         if "id" in request:
