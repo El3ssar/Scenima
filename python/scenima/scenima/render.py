@@ -23,7 +23,13 @@ def deck(directory, quality="final"):
     scale = 2 if quality == "draft" else 1
     theme.configure(root / "theme.toml")
     assets.root = root
-    sys.path.insert(0, str(root))
+    # Only the deck's `lib` package is importable. Putting the deck root itself on
+    # sys.path would also make `assets/` importable, and assets are outside the
+    # executable hash that trust is granted on.
+    imports = TemporaryDirectory()
+    if (root / "lib").is_dir():
+        (Path(imports.name) / "lib").symlink_to(root / "lib", target_is_directory=True)
+    sys.path.insert(0, imports.name)
     old_bytecode = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
@@ -36,7 +42,8 @@ def deck(directory, quality="final"):
             yield entries
     finally:
         sys.dont_write_bytecode = old_bytecode
-        sys.path.remove(str(root))
+        sys.path.remove(imports.name)
+        imports.cleanup()
         for name in list(sys.modules):
             if name == "lib" or name.startswith("lib."):
                 del sys.modules[name]
