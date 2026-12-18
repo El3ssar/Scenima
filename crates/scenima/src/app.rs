@@ -1,12 +1,12 @@
 use crate::{
     automation::Events,
-    canvas::{self, Selection, Slide, Update, Visible},
+    canvas::{self, Selection, Update, Visible},
     present::Presentation,
 };
 use anyhow::{Context as _, Result, ensure};
 use gpui::{Context, DisplayId, FocusHandle, Task, Window};
 use scn_core::{Deck, trust};
-use scn_runtime::render::Report;
+use scn_runtime::render::{Description, Report};
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -22,7 +22,7 @@ pub struct Editor {
     pub status: String,
     pub path: Option<PathBuf>,
     pub trusted: bool,
-    pub slides: Vec<Slide>,
+    pub slides: Vec<Description>,
     pub selection: Selection,
     pub frames: HashMap<Selection, PathBuf>,
     pub announced: bool,
@@ -108,9 +108,9 @@ impl Editor {
             .manifest()
             .slides
             .iter()
-            .map(|s| Slide {
+            .map(|s| Description {
                 id: s.id.clone(),
-                steps: vec![],
+                ..Description::default()
             })
             .collect();
         self.selection = (
@@ -121,6 +121,7 @@ impl Editor {
         );
         self.visible = Arc::new(Mutex::new(self.selection.clone()));
         self.announced = false;
+        self.events.forget("deck_ready");
         self.events.forget("frame_shown");
         self.events.emit(json!({"event":"deck_opened","trusted":self.trusted,"deck_id":deck.deck_id(),"slides":self.slides.iter().map(|s|&s.id).collect::<Vec<_>>()}));
         if !self.trusted {
@@ -130,7 +131,7 @@ impl Editor {
         } else if self.slides.is_empty() {
             self.status = "Import a Python slide to get started".into();
         } else {
-            self.status = "Preparing Python · Installing the runtime if needed…".into();
+            self.status = "Loading slides…".into();
             let visible = self.visible.clone();
             let (tx, rx) = async_channel::unbounded();
             std::thread::spawn(move || {
@@ -160,13 +161,16 @@ impl Editor {
     }
     fn receive(&mut self, update: Update, cx: &mut Context<Self>) -> Result<()> {
         match update {
+            Update::Installing => {
+                self.status = "Preparing Python · Installing the runtime if needed…".into();
+            }
             Update::Started(pid) => {
                 self.events
                     .emit(json!({"event":"worker_started","pid":pid}));
                 self.status = "Loading slides…".into();
             }
-            Update::Loaded(slides) => {
-                self.slides = slides;
+            Update::Loaded(index, slide) => {
+                self.slides[index] = slide;
                 self.status = "Rendering frames and clips…".into();
             }
             Update::Frame(key, path) => {
@@ -175,6 +179,7 @@ impl Editor {
             Update::Ready(report) => {
                 self.report = Some(Arc::new(report));
                 self.status = "Ready".into();
+                self.events.emit(json!({"event":"deck_ready"}));
                 if let Some(target) = self.pending.take() {
                     self.present(target, cx)?
                 }
@@ -206,7 +211,7 @@ impl Editor {
         }
         ensure!(cx.find_display(target).is_some(), "unknown display");
         if let Some(report) = &self.report {
-            let player = canvas::player(&self.slides, report)?;
+            let player = canvas::player(report)?;
             self.presentation
                 .open(target, player, report.clone(), self.events.clone(), cx);
         } else {

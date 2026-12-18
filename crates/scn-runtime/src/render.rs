@@ -5,7 +5,7 @@ use crate::{
     queue::{Job, Queue},
 };
 use scn_core::{Deck, Slide};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -30,8 +30,29 @@ pub struct Options<'a> {
 #[derive(Serialize)]
 pub struct Report {
     pub slides: Vec<RenderedSlide>,
+    #[serde(skip)]
+    pub descriptions: Vec<Description>,
     pub order: Vec<String>,
     pub ms: u128,
+}
+
+/// Public playback data from deck.load, excluding speaker notes.
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub struct Description {
+    pub id: String,
+    pub title: String,
+    pub steps: Vec<StepDescription>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct StepDescription {
+    pub name: String,
+    pub autoplay: bool,
+    pub animated: bool,
+    pub seconds: f64,
+    pub r#loop: bool,
+    pub transition: Option<String>,
+    pub transition_seconds: f64,
 }
 
 #[derive(Serialize)]
@@ -49,29 +70,89 @@ pub struct RenderedStep {
     pub clip_cached: bool,
 }
 
-/// Paths for the completed job are readable, including on cache hits.
+/// Descriptions arrive before rendering. Frame and clip events carry
+/// readable paths, including on cache hits.
 pub enum Completed<'a> {
+    Loaded(usize, &'a Description),
     Frame(&'a RenderedSlide, usize),
     Clips(&'a RenderedSlide),
 }
 
+enum PoolState {
+    Pending,
+    Ready(Pool),
+    Failed(String),
+}
+
 pub struct Renderer<'a> {
-    pool: &'a Pool,
+    home: PathBuf,
+    pool: PoolState,
+    installing: Option<Box<dyn Fn() + 'a>>,
+    started: Option<Box<dyn Fn(u64) + 'a>>,
     cache: PathBuf,
     timeout: Duration,
 }
 
 impl<'a> Renderer<'a> {
-    pub fn new(pool: &'a Pool, cache: impl Into<PathBuf>, timeout: Duration) -> Self {
+    pub fn new(home: impl Into<PathBuf>, cache: impl Into<PathBuf>, timeout: Duration) -> Self {
         Self {
-            pool,
+            home: home.into(),
+            pool: PoolState::Pending,
+            installing: None,
+            started: None,
             cache: cache.into(),
             timeout,
         }
     }
 
+    /// Called before checking or installing the runtime on the first cache miss.
+    pub fn on_installing(mut self, installing: impl Fn() + 'a) -> Self {
+        self.installing = Some(Box::new(installing));
+        self
+    }
+
+    pub fn on_started(mut self, started: impl Fn(u64) + 'a) -> Self {
+        self.started = Some(Box::new(started));
+        self
+    }
+
+    fn start_pool(&self) -> Result<Pool, Error> {
+        if let Some(installing) = &self.installing {
+            installing();
+        }
+        let pool = Pool::new(crate::install(&self.home)?, 1)?;
+        // Pool::new is lazy. Include worker startup in the setup attempt.
+        let ping = pool.call("ping", json!({}), self.timeout)?;
+        let pid = ping["pid"]
+            .as_u64()
+            .ok_or_else(|| Error::Protocol("missing worker PID".into()))?;
+        if let Some(started) = &self.started {
+            started(pid);
+        }
+        Ok(pool)
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, Error> {
+        match &self.pool {
+            PoolState::Ready(pool) => return pool.call(method, params, self.timeout),
+            PoolState::Failed(message) => return Err(std::io::Error::other(message.clone()).into()),
+            PoolState::Pending => {}
+        }
+        let pool = self.start_pool().inspect_err(|err| {
+            self.pool = PoolState::Failed(err.to_string());
+        })?;
+        let result = pool.call(method, params, self.timeout);
+        self.pool = PoolState::Ready(pool);
+        result
+    }
+
     /// The caller must extract this exact trusted deck to `dir` before rendering.
-    pub fn render(&self, deck: &Deck, dir: &Path, options: Options<'_>) -> Result<Report, Error> {
+    pub fn render(
+        &mut self,
+        deck: &Deck,
+        dir: &Path,
+        options: Options<'_>,
+    ) -> Result<Report, Error> {
         self.render_with(deck, dir, options, |_| None)
     }
 
@@ -79,7 +160,7 @@ impl<'a> Renderer<'a> {
     /// can return the latest visible (slide id, step) to promote a pending
     /// frame. Other jobs continue after failures. Returns the first error.
     pub fn render_with(
-        &self,
+        &mut self,
         deck: &Deck,
         dir: &Path,
         options: Options<'_>,
@@ -109,6 +190,7 @@ impl<'a> Renderer<'a> {
                 steps: Vec::new(),
             })
             .collect();
+        let mut descriptions = vec![Description::default(); slides.len()];
         let mut jobs = Queue::new(slides.len());
         let index = |id: &str| selected.iter().position(|s| s.id == id);
         if let Some((id, step)) = options.visible {
@@ -125,8 +207,8 @@ impl<'a> Renderer<'a> {
                 Job::Load(i, visible) => {
                     let key = shared.slide(deck, selected[i]);
                     let path = batch.output(&key.file("steps", 0, "json"));
-                    match self.load(&dir, selected[i], &key, &batch, &path) {
-                        Ok(steps) => slides[i].steps = steps,
+                    match self.description(&dir, selected[i], &path, &batch) {
+                        Ok(description) => descriptions[i] = description,
                         Err(err) => {
                             failure.get_or_insert(err);
                             continue;
@@ -135,6 +217,7 @@ impl<'a> Renderer<'a> {
                     if batch.staged(&path).exists() {
                         metadata[i] = Some(path);
                     }
+                    slides[i].steps = render_paths(&descriptions[i], &key, &batch);
                     jobs.expand(i, slides[i].steps.len());
                     if let Some(step) = visible
                         && !jobs.prioritize(i, step)
@@ -146,6 +229,11 @@ impl<'a> Renderer<'a> {
                             ))
                             .into()
                         });
+                    }
+                    if let Some((id, step)) = completed(Completed::Loaded(i, &descriptions[i]))
+                        && let Some(next) = index(&id)
+                    {
+                        jobs.prioritize(next, step);
                     }
                     continue;
                 }
@@ -190,48 +278,29 @@ impl<'a> Renderer<'a> {
         }
         Ok(Report {
             slides,
+            descriptions,
             order,
             ms: start.elapsed().as_millis(),
         })
     }
 
-    fn load(
-        &self,
-        dir: &Path,
-        slide: &Slide,
-        key: &Key,
-        batch: &Batch,
-        metadata: &Path,
-    ) -> Result<Vec<RenderedStep>, Error> {
-        let names = self.names(dir, slide, metadata, batch)?;
-        let clips = batch.output(&key.file("clips", 0, "clips"));
-        Ok(names
-            .into_iter()
-            .enumerate()
-            .map(|(step, name)| {
-                let frame = batch.output(&key.file("frame", step, "png"));
-                let clip = clips.join(key.file("clips", step, "mp4"));
-                RenderedStep {
-                    name,
-                    frame_cached: complete(&frame),
-                    clip_cached: complete(&clip),
-                    frame,
-                    clip,
-                }
-            })
-            .collect())
-    }
-
-    fn names(
-        &self,
+    fn description(
+        &mut self,
         dir: &Path,
         slide: &Slide,
         metadata: &Path,
         batch: &Batch,
-    ) -> Result<Vec<String>, Error> {
+    ) -> Result<Description, Error> {
         match fs::read(metadata) {
             Ok(data) => {
-                return serde_json::from_slice(&data).map_err(|e| std::io::Error::other(e).into());
+                // Older caches contain only a list of step names.
+                if let Ok(description) = serde_json::from_slice::<Description>(&data)
+                    && description.id == slide.id
+                    && !description.steps.is_empty()
+                {
+                    return Ok(description);
+                }
+                tracing::debug!(slide = %slide.id, "ignoring invalid or outdated cached steps");
             }
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
             Err(err) => return Err(err.into()),
@@ -246,16 +315,18 @@ impl<'a> Renderer<'a> {
             view.path().join("manifest.json"),
             json!({"slides":[slide]}).to_string(),
         )?;
-        let reply = self
-            .pool
-            .call("deck.load", json!({"dir":view.path()}), self.timeout)?;
-        let names = step_names(&reply, &slide.id)?;
-        fs::write(batch.staged(metadata), json!(names).to_string())?;
-        Ok(names)
+        let reply = self.call("deck.load", json!({"dir":view.path()}))?;
+        let description: Description = serde_json::from_value(reply["slides"][0].clone())
+            .map_err(|e| Error::Protocol(e.to_string()))?;
+        if description.id != slide.id || description.steps.is_empty() {
+            return Err(Error::Protocol(format!("missing steps for {}", slide.id)));
+        }
+        fs::write(batch.staged(metadata), json!(description).to_string())?;
+        Ok(description)
     }
 
     fn frame(
-        &self,
+        &mut self,
         batch: &Batch,
         dir: &Path,
         slide: &RenderedSlide,
@@ -266,10 +337,9 @@ impl<'a> Renderer<'a> {
             return Ok(());
         }
         let out = batch.staged(&target.frame);
-        let reply = self.pool.call(
+        let reply = self.call(
             "render_frame",
             json!({"dir":dir, "slide":slide.id, "step":step, "out":out}),
-            self.timeout,
         )?;
         if reply["png"] != json!(out) || !complete(&out) {
             return Err(Error::Protocol("missing rendered frame".into()));
@@ -279,7 +349,7 @@ impl<'a> Renderer<'a> {
     }
 
     fn clips(
-        &self,
+        &mut self,
         batch: &Batch,
         dir: &Path,
         slide: &RenderedSlide,
@@ -292,10 +362,9 @@ impl<'a> Renderer<'a> {
         // and publish the directory with one rename.
         let target = slide.steps[0].clip.parent().unwrap();
         let out = batch.staged(target);
-        let reply = self.pool.call(
+        let reply = self.call(
             "render_clips",
             json!({"dir":dir, "slide":slide.id, "quality":quality, "out_dir":out}),
-            self.timeout,
         )?;
         stage_clips(slide, &out, &reply)?;
         if let Err(err) = batch.publish(target) {
@@ -319,20 +388,22 @@ fn complete(path: &Path) -> bool {
         .is_ok_and(|m| m.is_file() && m.len() > 0)
 }
 
-fn step_names(description: &Value, id: &str) -> Result<Vec<String>, Error> {
-    let steps = description["slides"]
-        .as_array()
-        .and_then(|slides| slides.iter().find(|s| s["id"] == id))
-        .and_then(|slide| slide["steps"].as_array())
-        .filter(|steps| !steps.is_empty())
-        .ok_or_else(|| Error::Protocol(format!("missing steps for {id}")))?;
-    steps
+fn render_paths(description: &Description, key: &Key, batch: &Batch) -> Vec<RenderedStep> {
+    let clips = batch.output(&key.file("clips", 0, "clips"));
+    description
+        .steps
         .iter()
-        .map(|step| {
-            step["name"]
-                .as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| Error::Protocol(format!("missing step name for {id}")))
+        .enumerate()
+        .map(|(step, info)| {
+            let frame = batch.output(&key.file("frame", step, "png"));
+            let clip = clips.join(key.file("clips", step, "mp4"));
+            RenderedStep {
+                name: info.name.clone(),
+                frame_cached: complete(&frame),
+                clip_cached: complete(&clip),
+                frame,
+                clip,
+            }
         })
         .collect()
 }
@@ -353,4 +424,73 @@ fn stage_clips(slide: &RenderedSlide, out: &Path, reply: &Value) -> Result<(), E
         fs::rename(source, out.join(step.clip.file_name().unwrap()))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_setup_is_attempted_only_once() {
+        let home = tempfile::NamedTempFile::new().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let attempts = std::cell::Cell::new(0);
+        let mut renderer = Renderer::new(home.path(), cache.path(), Duration::ZERO)
+            .on_installing(|| attempts.set(attempts.get() + 1));
+        for method in ["deck.load", "render_frame", "render_clips"] {
+            assert!(matches!(
+                renderer.call(method, json!({})),
+                Err(Error::Io(_))
+            ));
+        }
+        assert_eq!(attempts.get(), 1);
+    }
+
+    #[test]
+    fn cached_final_deck_needs_no_runtime_and_serves_visible_slide_first() {
+        let home = tempfile::tempdir().unwrap();
+        let cache = home.path().join("cache");
+        fs::create_dir(&cache).unwrap();
+        let mut deck = Deck::create("Cached");
+        for id in ["first", "second"] {
+            let path = home.path().join(format!("{id}.py"));
+            fs::write(&path, "class Example(Slide): pass\n").unwrap();
+            deck.import_slide(path).unwrap();
+        }
+        let dir = tempfile::tempdir().unwrap();
+        deck.extract(dir.path()).unwrap();
+        let shared = Key::shared(&deck, "final");
+        let steps = json!([{
+            "name":"start", "seconds":1.5, "autoplay":true, "animated":true,
+            "loop":false, "transition":"dissolve", "transition_seconds":0.6
+        }]);
+        for slide in &deck.manifest().slides {
+            let key = shared.slide(&deck, slide);
+            let description = json!({"id":slide.id, "title":"Title", "steps":steps});
+            fs::write(
+                cache.join(key.file("steps", 0, "json")),
+                description.to_string(),
+            )
+            .unwrap();
+            fs::write(cache.join(key.file("frame", 0, "png")), b"frame").unwrap();
+            let clips = cache.join(key.file("clips", 0, "clips"));
+            fs::create_dir(&clips).unwrap();
+            fs::write(clips.join(key.file("clips", 0, "mp4")), b"clip").unwrap();
+        }
+        let options = Options {
+            quality: Quality::Final,
+            visible: Some(("second", 0)),
+            slide: None,
+        };
+        let report = Renderer::new(home.path(), cache, Duration::ZERO)
+            .on_installing(|| panic!("unexpected runtime setup"))
+            .on_started(|_| panic!("unexpected worker"))
+            .render(&deck, dir.path(), options)
+            .unwrap();
+        assert!(!home.path().join("runtime").exists());
+        assert_eq!(report.order[0], "frame second 0");
+        assert_eq!(report.descriptions[0].id, "first");
+        assert_eq!(report.descriptions[1].title, "Title");
+        assert_eq!(json!(report.descriptions[1].steps), steps);
+    }
 }

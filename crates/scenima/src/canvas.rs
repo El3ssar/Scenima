@@ -2,12 +2,7 @@ use anyhow::{Context, Result, ensure};
 use async_channel::Sender;
 use scn_core::{Deck, trust};
 use scn_media::{Step, StepPlayer};
-use scn_runtime::{
-    Pool, install,
-    render::{Completed, Options, Quality, Renderer, Report},
-};
-use serde::Deserialize;
-use serde_json::json;
+use scn_runtime::render::{Completed, Description, Options, Quality, Renderer, Report};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -17,39 +12,16 @@ use std::{
 pub type Selection = (String, usize);
 pub type Visible = Arc<Mutex<Selection>>;
 
-#[derive(Deserialize)]
-pub struct Slide {
-    pub id: String,
-    pub steps: Vec<Metadata>,
-}
-#[derive(Deserialize)]
-pub struct Metadata {
-    pub name: String,
-    autoplay: bool,
-    animated: bool,
-}
-
 pub enum Update {
+    Installing,
     Started(u64),
-    Loaded(Vec<Slide>),
+    Loaded(usize, Description),
     Frame(Selection, PathBuf),
     Ready(Report),
 }
 
-pub fn player(slides: &[Slide], report: &Report) -> Result<StepPlayer> {
-    ensure!(slides.len() == report.slides.len(), "slide count changed");
-    for (slide, rendered) in slides.iter().zip(&report.slides) {
-        ensure!(
-            slide.id == rendered.id
-                && slide
-                    .steps
-                    .iter()
-                    .map(|s| &s.name)
-                    .eq(rendered.steps.iter().map(|s| &s.name)),
-            "step list changed during rendering"
-        );
-    }
-    StepPlayer::new(slides.iter().map(|s| {
+pub fn player(report: &Report) -> Result<StepPlayer> {
+    StepPlayer::new(report.descriptions.iter().map(|s| {
         s.steps.iter().map(|m| Step {
             autoplay: m.autoplay,
             animated: m.animated,
@@ -73,41 +45,38 @@ fn render_in(
     ensure!(trust::is_trusted_in(&home, &deck)?, "deck is view-only");
     let dir = tempfile::tempdir()?;
     deck.extract(dir.path())?;
-    let pool = Pool::new(install(&home)?, 1)?;
-    let timeout = Duration::from_secs(300);
-    let ping = pool.call("ping", json!({}), timeout)?;
-    let send = |update| tx.send_blocking(Ok(update)).is_ok();
-    if !send(Update::Started(
-        ping["pid"].as_u64().context("missing worker PID")?,
-    )) {
-        return Ok(());
-    }
-    let mut loaded = pool.call("deck.load", json!({"dir":dir.path()}), timeout)?;
-    if !send(Update::Loaded(serde_json::from_value(
-        loaded["slides"].take(),
-    )?)) {
-        return Ok(());
-    }
-    let (id, step) = visible.lock().unwrap().clone();
+    let send = |update| {
+        let _ = tx.send_blocking(Ok(update));
+    };
+    let mut renderer = Renderer::new(&home, home.join("cache"), Duration::from_secs(300))
+        .on_installing(|| send(Update::Installing))
+        .on_started(|pid| send(Update::Started(pid)));
+    let mut last_visible = visible.lock().unwrap().clone();
+    let (id, step) = last_visible.clone();
     let options = Options {
         quality: Quality::Final,
         visible: Some((&id, step)),
         slide: None,
     };
-    let report = Renderer::new(&pool, home.join("cache"), timeout).render_with(
-        &deck,
-        dir.path(),
-        options,
-        |job| {
-            if let Completed::Frame(slide, i) = job {
+    let report = renderer.render_with(&deck, dir.path(), options, |job| {
+        match job {
+            Completed::Loaded(index, slide) => {
+                send(Update::Loaded(index, slide.clone()));
+            }
+            Completed::Frame(slide, i) => {
                 send(Update::Frame(
                     (slide.id.clone(), i),
                     slide.steps[i].frame.clone(),
                 ));
             }
-            Some(visible.lock().unwrap().clone())
-        },
-    )?;
+            Completed::Clips(_) => {}
+        }
+        let current = visible.lock().unwrap();
+        (*current != last_visible).then(|| {
+            last_visible.clone_from(&current);
+            last_visible.clone()
+        })
+    })?;
     send(Update::Ready(report));
     Ok(())
 }

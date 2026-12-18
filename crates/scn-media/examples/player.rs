@@ -2,11 +2,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use scn_core::Deck;
 use scn_media::{Phase, Step, StepPlayer};
-use scn_runtime::{
-    Pool, install,
-    render::{Options, Quality, Renderer},
-};
-use serde::Deserialize;
+use scn_runtime::render::{Options, Quality, Renderer};
 use serde_json::json;
 use std::{
     collections::HashSet,
@@ -14,19 +10,6 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-
-#[derive(Deserialize)]
-struct Slide {
-    id: String,
-    steps: Vec<Metadata>,
-}
-
-#[derive(Deserialize)]
-struct Metadata {
-    name: String,
-    autoplay: bool,
-    animated: bool,
-}
 
 fn dump_frame(backend: &str, clip: &Path, held: bool, path: &Path) -> Result<()> {
     let mut decoder = scn_media::open(backend, clip)?;
@@ -66,18 +49,7 @@ fn main() -> Result<()> {
     let deck = Deck::open(path)?;
     let dir = tempfile::tempdir()?;
     deck.extract(dir.path())?;
-    let pool = Pool::new(install(home)?, 1)?;
-    let timeout = Duration::from_secs(300);
-    let mut loaded = pool.call("deck.load", json!({"dir": dir.path()}), timeout)?;
-    let slides: Vec<Slide> = serde_json::from_value(loaded["slides"].take())?;
-    let mut player = StepPlayer::new(slides.iter().map(|slide| {
-        slide.steps.iter().map(|step| Step {
-            autoplay: step.autoplay,
-            animated: step.animated,
-        })
-    }))
-    .context("deck has no steps")?;
-    let report = Renderer::new(&pool, cache, timeout).render(
+    let report = Renderer::new(home, cache, Duration::from_secs(300)).render(
         &deck,
         dir.path(),
         Options {
@@ -86,20 +58,20 @@ fn main() -> Result<()> {
         },
     )?;
 
+    let mut player = StepPlayer::new(report.descriptions.iter().map(|slide| {
+        slide.steps.iter().map(|step| Step {
+            autoplay: step.autoplay,
+            animated: step.animated,
+        })
+    }))
+    .context("deck has no steps")?;
     fs::create_dir_all(&dump)?;
     let mut events = Vec::new();
     let mut written = HashSet::new();
     let mut record = |key: &str, player: &StepPlayer| -> Result<()> {
         let (s, k, phase) = player.state();
-        let slide = &slides[s];
+        let slide = &report.slides[s];
         let step = &slide.steps[k];
-        let clip = report
-            .slides
-            .get(s)
-            .filter(|rendered| rendered.id == slide.id)
-            .and_then(|rendered| rendered.steps.get(k))
-            .filter(|rendered| rendered.name == step.name)
-            .with_context(|| format!("missing clip for {}.{}", slide.id, step.name))?;
         let state = match phase {
             Phase::First => "first",
             Phase::Playing => "playing",
@@ -110,8 +82,8 @@ fn main() -> Result<()> {
         let which = if held { "last" } else { "first" };
         let frame = format!("{s}-{k}-{which}.png");
         if written.insert((s, k, held)) {
-            dump_frame(backend, &clip.clip, held, &dump.join(&frame))
-                .with_context(|| format!("decoding {}", clip.clip.display()))?;
+            dump_frame(backend, &step.clip, held, &dump.join(&frame))
+                .with_context(|| format!("decoding {}", step.clip.display()))?;
         }
         events.push(json!({
             "key": key,

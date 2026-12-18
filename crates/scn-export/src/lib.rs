@@ -2,12 +2,8 @@
 mod html;
 
 use scn_core::{Deck, trust};
-use scn_runtime::{
-    Pool, install,
-    render::{Options, Quality, Renderer},
-};
+use scn_runtime::render::{Options, Quality, Renderer};
 use serde::Serialize;
-use serde_json::json;
 use std::{
     io,
     path::{Path, PathBuf},
@@ -51,15 +47,15 @@ pub fn export_html(source: &Path, output: &Path, home: &Path) -> Result<Report, 
 
     let dir = tempfile::tempdir()?;
     deck.extract(dir.path())?;
-    let pool = Pool::new(install(home)?, 1)?;
-    let timeout = Duration::from_secs(300);
-    let mut loaded = pool.call("deck.load", json!({"dir": dir.path()}), timeout)?;
-    let slides = serde_json::from_value(loaded["slides"].take())?;
     let options = Options {
         quality: Quality::Final,
         ..Options::default()
     };
-    let rendered =
-        Renderer::new(&pool, home.join("cache"), timeout).render(&deck, dir.path(), options)?;
+    let rendered = Renderer::new(home, home.join("cache"), Duration::from_secs(300)).render(
+        &deck,
+        dir.path(),
+        options,
+    )?;
+    let slides = serde_json::from_value(serde_json::to_value(&rendered.descriptions)?)?;
     html::write(output, &deck.manifest().title, slides, &rendered.slides)
 }

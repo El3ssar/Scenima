@@ -1,6 +1,6 @@
 use scn_core::Deck;
 use scn_runtime::{
-    Error, Pool, install,
+    Error,
     render::{Completed, Options, Renderer},
 };
 use std::{
@@ -8,27 +8,26 @@ use std::{
     time::Duration,
 };
 
-fn test_pool(temp: &Path) -> Pool {
+fn test_home(temp: &Path) -> PathBuf {
     // Reuse the walking-skeleton installation when running the checks together.
-    let home = std::env::var_os("WS_WORK")
+    std::env::var_os("WS_WORK")
         .map(|work| PathBuf::from(work).join("home"))
-        .unwrap_or_else(|| temp.to_owned());
-    Pool::new(install(home).unwrap(), 1).unwrap()
+        .unwrap_or_else(|| temp.to_owned())
 }
 
 #[test]
 #[ignore = "requires uv and the pinned Python environment"]
 fn warm_render_needs_no_worker_and_timeout_leaves_no_entries() {
     let home = tempfile::tempdir().unwrap();
-    let pool = test_pool(home.path());
+    let runtime = test_home(home.path());
     let mut deck = Deck::create("Hello");
     deck.import_slide("../../tests/walking-skeleton/fixtures/hello.py")
         .unwrap();
     let dir = tempfile::tempdir().unwrap();
     deck.extract(dir.path()).unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let cold = Renderer::new(&pool, cache.path(), Duration::from_secs(300));
-    let zero = Renderer::new(&pool, cache.path(), Duration::ZERO);
+    let mut cold = Renderer::new(&runtime, cache.path(), Duration::from_secs(300));
+    let mut zero = Renderer::new(&runtime, cache.path(), Duration::ZERO);
     let options = || Options {
         visible: Some(("hello", 1)),
         ..Options::default()
@@ -46,7 +45,13 @@ fn warm_render_needs_no_worker_and_timeout_leaves_no_entries() {
             .iter()
             .all(|s| !s.frame_cached && !s.clip_cached)
     );
-    let second = zero.render(&deck, dir.path(), options()).unwrap();
+    let bare = tempfile::tempdir().unwrap();
+    let second = Renderer::new(bare.path(), cache.path(), Duration::ZERO)
+        .render(&deck, dir.path(), options())
+        .unwrap();
+    assert!(!bare.path().join("runtime").exists());
+    assert_eq!(second.descriptions[0].title, "Hello");
+    assert!(second.descriptions[0].steps[0].autoplay);
     assert!(
         second.slides[0]
             .steps
@@ -59,7 +64,7 @@ fn warm_render_needs_no_worker_and_timeout_leaves_no_entries() {
 #[ignore = "requires uv and the pinned Python environment"]
 fn visible_frame_is_readable_before_reprioritizing_the_next_job() {
     let home = tempfile::tempdir().unwrap();
-    let pool = test_pool(home.path());
+    let runtime = test_home(home.path());
     let mut deck = Deck::create("Navigation");
     let source = home.path().join("navigation.py");
     std::fs::write(
@@ -78,7 +83,7 @@ class Navigation(Slide):
     let dir = tempfile::tempdir().unwrap();
     deck.extract(dir.path()).unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let renderer = Renderer::new(&pool, cache.path(), Duration::from_secs(300));
+    let mut renderer = Renderer::new(&runtime, cache.path(), Duration::from_secs(300));
     let options = Options {
         visible: Some(("navigation", 2)),
         ..Options::default()
@@ -87,6 +92,7 @@ class Navigation(Slide):
     let report = renderer
         .render_with(&deck, dir.path(), options, |event| {
             match event {
+                Completed::Loaded(_, _) => {}
                 Completed::Frame(slide, step) => {
                     let png = std::fs::read(&slide.steps[step].frame).unwrap();
                     assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
@@ -111,7 +117,7 @@ class Navigation(Slide):
 #[ignore = "requires uv and the pinned Python environment"]
 fn broken_slide_does_not_prevent_caching_a_good_slide() {
     let home = tempfile::tempdir().unwrap();
-    let pool = test_pool(home.path());
+    let runtime = test_home(home.path());
     let mut deck = Deck::create("Mixed");
     for name in ["broken", "hello"] {
         deck.import_slide(format!("../../tests/walking-skeleton/fixtures/{name}.py"))
@@ -120,12 +126,12 @@ fn broken_slide_does_not_prevent_caching_a_good_slide() {
     let dir = tempfile::tempdir().unwrap();
     deck.extract(dir.path()).unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let renderer = Renderer::new(&pool, cache.path(), Duration::from_secs(300));
+    let mut renderer = Renderer::new(&runtime, cache.path(), Duration::from_secs(300));
     assert!(matches!(
         renderer.render(&deck, dir.path(), Options::default()),
         Err(Error::Worker {message, ..}) if message.contains("fails on purpose")
     ));
-    let zero = Renderer::new(&pool, cache.path(), Duration::ZERO);
+    let mut zero = Renderer::new(&runtime, cache.path(), Duration::ZERO);
     let options = Options {
         slide: Some("hello"),
         ..Options::default()

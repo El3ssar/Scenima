@@ -1,8 +1,5 @@
 use scn_core::Deck;
-use scn_runtime::{
-    Pool, install,
-    render::{Options, Quality, Renderer},
-};
+use scn_runtime::render::{Options, Quality, Renderer};
 use std::{env, time::Duration};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -40,9 +37,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let deck = Deck::open(deck.ok_or("expected DECK.scn")?)?;
     let dir = tempfile::tempdir()?;
     deck.extract(dir.path())?;
-    let pool = Pool::new(install(home.ok_or("expected --home")?)?, 1)?;
-    let renderer = Renderer::new(
-        &pool,
+    let mut renderer = Renderer::new(
+        home.ok_or("expected --home")?,
         cache.ok_or("expected --cache")?,
         Duration::from_secs(300),
     );
