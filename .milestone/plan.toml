@@ -1,227 +1,587 @@
-id = "risk-spikes"
-# Spikes are throwaway crates under spikes/ (workspace members, so CI keeps them compiling). Their findings go to
-# docs/spikes/; the coordinator folds them into docs/design.md and the spike code is deleted after walking-skeleton.
-# Coder: tools/foreman/codex-coder.sh (Codex in its workspace-write sandbox with network on, owner decision Q13).
-goal = "Measured answers to the bets the design rests on, before anything is built on them."
-acceptance = ["fmt", "clippy", "test", "reader", "worker", "decode", "editor", "linear", "negative"]
+id = "walking-skeleton"
+# Q&A with the owner, 2026-12-17/18. Decisions: port the defense deck's ZeroInput and Optima slides; the scenima
+# Python package starts as a port of the deck's deck/ package (only what these slides use, no Keynote/AppleScript);
+# a .scn holds the deck's own Python modules under lib/; users never see a .scn's insides and there is no pack CLI
+# (tests build decks with the scn-core example scn_tool; the only user CLI is export); system uv; per-step clips at
+# 1080p30 with a content-hash cache; back shows the previous step's last frame (no reversed clips; revision 2: from a
+# slide's start, its opening picture first when that looks different); full screen on a
+# chosen display, Space/right next, left back, Esc leaves, no presenter view; trust stub = decks created here only;
+# one self-contained HTML file; macOS target, Linux builds and passes CI; crates scn-core, scn-runtime, scn-media,
+# scn-export, scenima; the spikes are deleted in the last task.
+# Lead decisions (low stakes): a press while a clip plays jumps to its end; transitions are rendered into the clips.
+# Coder: tools/foreman/codex-coder.sh. Its sandbox cannot open windows or use AVFoundation; the lead runs those
+# checks outside it and relays the measured output (as in risk-spikes).
+goal = "Open a .scn with one code slide, render it, see it, present it and export it to HTML."
+acceptance = ["fmt", "clippy", "test", "format", "runtime", "language", "render", "player", "app", "export", "cleanup", "fonts", "preload", "path", "cached", "back", "linear", "negative"]
 protected = [
   "docs/design.md",
   "AGENTS.md",
   ".github/workflows/ci.yml",
   "rust-toolchain.toml",
-  "crates/scn-core/src/lib.rs",
-  "crates/scenima/src/main.rs",
   "CONTRIBUTING.md",
   "tools/foreman/codex-coder.sh",
   "tests/foundation/py.sh",
-  "tests/risk-spikes/common.py",
-  "tests/risk-spikes/check_reader.py",
-  "tests/risk-spikes/check_worker.py",
-  "tests/risk-spikes/check_decode.py",
-  "tests/risk-spikes/check_editor.py",
-  "tests/risk-spikes/check_linear.py",
-  "tests/risk-spikes/linear_issues.toml",
-  "tests/risk-spikes/negative_controls.sh",
-  "tests/risk-spikes/probe.sh",
-  "tests/risk-spikes/setup.sh",
-  "tests/risk-spikes/vocabulary.toml",
-  "tests/risk-spikes/README.md",
-  "tests/risk-spikes/fixtures/tiers_deck.py",
-  "tests/risk-spikes/fixtures/tiers_manim.py",
-  "tests/risk-spikes/fixtures/worker_slide.py",
-  "tests/risk-spikes/fakes/fake_reader.py",
-  "tests/risk-spikes/fakes/fake_worker.py",
-  "tests/risk-spikes/fakes/fake_decode.py",
-  "tests/risk-spikes/fakes/fake_editor.py",
-  "spikes/worker/python/pyproject.toml",
-  "spikes/worker/python/uv.lock",
-  "spikes/worker/python/.python-version",
+  "python/runtime/pyproject.toml",
+  "python/runtime/uv.lock",
+  "python/runtime/.python-version",
+  "docs/spikes/s1-reader.md",
+  "docs/spikes/s2-editor.md",
+  "docs/spikes/s3-worker.md",
+  "docs/spikes/s4-decode.md",
+  "tests/walking-skeleton/README.md",
+  "tests/walking-skeleton/check_app.py",
+  "tests/walking-skeleton/check_back.py",
+  "tests/walking-skeleton/check_cached.py",
+  "tests/walking-skeleton/check_cleanup.py",
+  "tests/walking-skeleton/check_export.py",
+  "tests/walking-skeleton/check_fonts.py",
+  "tests/walking-skeleton/check_format.py",
+  "tests/walking-skeleton/check_language.py",
+  "tests/walking-skeleton/check_linear.py",
+  "tests/walking-skeleton/check_path.py",
+  "tests/walking-skeleton/check_player.py",
+  "tests/walking-skeleton/check_preload.py",
+  "tests/walking-skeleton/check_render.py",
+  "tests/walking-skeleton/check_runtime.py",
+  "tests/walking-skeleton/common.py",
+  "tests/walking-skeleton/fakes/fake_app.py",
+  "tests/walking-skeleton/fakes/fake_cargo_tree.py",
+  "tests/walking-skeleton/fakes/fake_export.py",
+  "tests/walking-skeleton/fakes/fake_player.py",
+  "tests/walking-skeleton/fakes/fake_render.py",
+  "tests/walking-skeleton/fakes/fake_runtime.py",
+  "tests/walking-skeleton/fakes/fake_scn_tool.py",
+  "tests/walking-skeleton/fakes/fake_worker_methods.py",
+  "tests/walking-skeleton/fixtures/broken.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part1_transients/figures/common.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part1_transients/figures/graph.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/campaign.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/README.md",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/chen.csv",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/henon.csv",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/importances.csv",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/lorenz.csv",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/rossler.csv",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/figures/common.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/figures/marginals.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/figures/mpl_common.py",
+  "tests/walking-skeleton/fixtures/format-deck/assets/data/a.csv",
+  "tests/walking-skeleton/fixtures/format-deck/assets/img/b.bin",
+  "tests/walking-skeleton/fixtures/format-deck/lib/helpers/__init__.py",
+  "tests/walking-skeleton/fixtures/format-deck/lib/helpers/shapes.py",
+  "tests/walking-skeleton/fixtures/format-deck/slides/alpha.py",
+  "tests/walking-skeleton/fixtures/format-deck/slides/gamma.py",
+  "tests/walking-skeleton/fixtures/format-deck/theme.toml",
+  "tests/walking-skeleton/fixtures/hello.py",
+  "tests/walking-skeleton/fixtures/reference/optima.rows1.png",
+  "tests/walking-skeleton/fixtures/reference/optima.rows2.png",
+  "tests/walking-skeleton/fixtures/reference/optima.rows3.png",
+  "tests/walking-skeleton/fixtures/reference/zero_input.activity.last.png",
+  "tests/walking-skeleton/fixtures/reference/zero_input.start.first.png",
+  "tests/walking-skeleton/fixtures/reference/zero_input.start.last.png",
+  "tests/walking-skeleton/linear_issues.toml",
+  "tests/walking-skeleton/model.py",
+  "tests/walking-skeleton/negative/app.sh",
+  "tests/walking-skeleton/negative/back.sh",
+  "tests/walking-skeleton/negative/cleanup.sh",
+  "tests/walking-skeleton/negative/export.sh",
+  "tests/walking-skeleton/negative/format.sh",
+  "tests/walking-skeleton/negative/language.sh",
+  "tests/walking-skeleton/negative/linear.sh",
+  "tests/walking-skeleton/negative/player.sh",
+  "tests/walking-skeleton/negative/render.sh",
+  "tests/walking-skeleton/negative/runtime.sh",
+  "tests/walking-skeleton/negative_controls.sh",
+  "tests/walking-skeleton/probe.sh",
+  "tests/walking-skeleton/py.sh",
+  "tests/walking-skeleton/py/.python-version",
+  "tests/walking-skeleton/py/pyproject.toml",
+  "tests/walking-skeleton/py/uv.lock",
+  "tests/walking-skeleton/setup.sh",
 ]
 
 [checks]
 fmt = ["cargo", "fmt", "--all", "--check"]
 clippy = ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
 test = ["cargo", "test", "--workspace"]
-reader = ["sh", "tests/foundation/py.sh", "tests/risk-spikes/check_reader.py"]
-worker = ["spikes/worker/python/.venv/bin/python", "tests/risk-spikes/check_worker.py"]
-decode = ["sh", "tests/foundation/py.sh", "tests/risk-spikes/check_decode.py"]
-editor = ["sh", "tests/foundation/py.sh", "tests/risk-spikes/check_editor.py"]
-linear = ["sh", "tests/foundation/py.sh", "tests/risk-spikes/check_linear.py"]
-negative = ["sh", "tests/risk-spikes/negative_controls.sh"]
+format = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_format.py"]
+runtime = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_runtime.py"]
+language = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_language.py"]
+render = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_render.py"]
+player = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_player.py"]
+app = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_app.py"]
+export = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_export.py"]
+cleanup = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_cleanup.py"]
+fonts = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_fonts.py"]
+preload = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_preload.py"]
+path = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_path.py"]
+cached = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_cached.py"]
+back = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_back.py"]
+linear = ["sh", "tests/foundation/py.sh", "tests/walking-skeleton/check_linear.py"]
+negative = ["sh", "tests/walking-skeleton/negative_controls.sh"]
 
 [readiness]
-probe = ["sh", "tests/risk-spikes/probe.sh"]
-setup = ["sh", "tests/risk-spikes/setup.sh"]
+probe = ["sh", "tests/walking-skeleton/probe.sh"]
+setup = ["sh", "tests/walking-skeleton/setup.sh"]
 inputs = [
-  "tests/risk-spikes/probe.sh",
-  "tests/risk-spikes/setup.sh",
-  "tests/risk-spikes/negative_controls.sh",
-  "tests/risk-spikes/common.py",
-  "tests/risk-spikes/check_reader.py",
-  "tests/risk-spikes/check_worker.py",
-  "tests/risk-spikes/check_decode.py",
-  "tests/risk-spikes/check_editor.py",
-  "tests/risk-spikes/check_linear.py",
-  "tests/risk-spikes/fakes/fake_reader.py",
-  "tests/risk-spikes/fakes/fake_worker.py",
-  "tests/risk-spikes/fakes/fake_decode.py",
-  "tests/risk-spikes/fakes/fake_editor.py",
-  "tests/risk-spikes/vocabulary.toml",
-  "tests/risk-spikes/fixtures/tiers_deck.py",
-  "tests/risk-spikes/fixtures/tiers_manim.py",
-  "tests/risk-spikes/fixtures/worker_slide.py",
-  "tests/risk-spikes/linear_issues.toml",
+  "tests/walking-skeleton/README.md",
+  "tests/walking-skeleton/check_app.py",
+  "tests/walking-skeleton/check_back.py",
+  "tests/walking-skeleton/check_cached.py",
+  "tests/walking-skeleton/check_cleanup.py",
+  "tests/walking-skeleton/check_export.py",
+  "tests/walking-skeleton/check_fonts.py",
+  "tests/walking-skeleton/check_format.py",
+  "tests/walking-skeleton/check_language.py",
+  "tests/walking-skeleton/check_linear.py",
+  "tests/walking-skeleton/check_path.py",
+  "tests/walking-skeleton/check_player.py",
+  "tests/walking-skeleton/check_preload.py",
+  "tests/walking-skeleton/check_render.py",
+  "tests/walking-skeleton/check_runtime.py",
+  "tests/walking-skeleton/common.py",
+  "tests/walking-skeleton/fakes/fake_app.py",
+  "tests/walking-skeleton/fakes/fake_cargo_tree.py",
+  "tests/walking-skeleton/fakes/fake_export.py",
+  "tests/walking-skeleton/fakes/fake_player.py",
+  "tests/walking-skeleton/fakes/fake_render.py",
+  "tests/walking-skeleton/fakes/fake_runtime.py",
+  "tests/walking-skeleton/fakes/fake_scn_tool.py",
+  "tests/walking-skeleton/fakes/fake_worker_methods.py",
+  "tests/walking-skeleton/fixtures/broken.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part1_transients/figures/common.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part1_transients/figures/graph.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/campaign.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/README.md",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/chen.csv",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/henon.csv",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/importances.csv",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/lorenz.csv",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/data/campaign/rossler.csv",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/figures/common.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/figures/marginals.py",
+  "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/figures/mpl_common.py",
+  "tests/walking-skeleton/fixtures/format-deck/assets/data/a.csv",
+  "tests/walking-skeleton/fixtures/format-deck/assets/img/b.bin",
+  "tests/walking-skeleton/fixtures/format-deck/lib/helpers/__init__.py",
+  "tests/walking-skeleton/fixtures/format-deck/lib/helpers/shapes.py",
+  "tests/walking-skeleton/fixtures/format-deck/slides/alpha.py",
+  "tests/walking-skeleton/fixtures/format-deck/slides/gamma.py",
+  "tests/walking-skeleton/fixtures/format-deck/theme.toml",
+  "tests/walking-skeleton/fixtures/hello.py",
+  "tests/walking-skeleton/fixtures/reference/optima.rows1.png",
+  "tests/walking-skeleton/fixtures/reference/optima.rows2.png",
+  "tests/walking-skeleton/fixtures/reference/optima.rows3.png",
+  "tests/walking-skeleton/fixtures/reference/zero_input.activity.last.png",
+  "tests/walking-skeleton/fixtures/reference/zero_input.start.first.png",
+  "tests/walking-skeleton/fixtures/reference/zero_input.start.last.png",
+  "tests/walking-skeleton/linear_issues.toml",
+  "tests/walking-skeleton/model.py",
+  "tests/walking-skeleton/negative/app.sh",
+  "tests/walking-skeleton/negative/back.sh",
+  "tests/walking-skeleton/negative/cleanup.sh",
+  "tests/walking-skeleton/negative/export.sh",
+  "tests/walking-skeleton/negative/format.sh",
+  "tests/walking-skeleton/negative/language.sh",
+  "tests/walking-skeleton/negative/linear.sh",
+  "tests/walking-skeleton/negative/player.sh",
+  "tests/walking-skeleton/negative/render.sh",
+  "tests/walking-skeleton/negative/runtime.sh",
+  "tests/walking-skeleton/negative_controls.sh",
+  "tests/walking-skeleton/probe.sh",
+  "tests/walking-skeleton/py.sh",
+  "tests/walking-skeleton/py/.python-version",
+  "tests/walking-skeleton/py/pyproject.toml",
+  "tests/walking-skeleton/py/uv.lock",
+  "tests/walking-skeleton/setup.sh",
   "tests/foundation/py.sh",
-  "spikes/worker/python/pyproject.toml",
-  "spikes/worker/python/uv.lock",
-  "spikes/worker/python/.python-version",
+  "python/runtime/pyproject.toml",
+  "python/runtime/uv.lock",
+  "python/runtime/.python-version",
 ]
-# Dependency evidence (planning, 2026-12-17): a scratch crate with gpui =0.3.0, gpui-component =1.0.0, tree-sitter 0.27,
-# tree-sitter-python 0.25, ffmpeg-next 9.1 (against the local FFmpeg 9.1, libavcodec 63) and objc2-av-foundation /
-# objc2-core-media / objc2-core-video 0.3.2 passes cargo check on Rust 1.100.1 with a single gpui version in the tree.
-# These crates are not in Cargo.lock yet: each task adds its own, so implementation needs network. The coder has it
-# (tools/foreman/codex-coder.sh enables network in Codex's workspace-write sandbox; tested with a request to crates.io).
-remedy = "Install Rust 1.100.1 with rustfmt and clippy, git, Python 3.11 or newer, uv, ffmpeg with libx264 and its development libraries (brew install ffmpeg pkg-config), TeX with latex and dvisvgm, and on macOS full Xcode with the Metal toolchain. The setup step then runs uv sync --frozen in spikes/worker/python (downloads Python 3.12 and Manim 0.22.1, about 250 MB, into the uv cache) and cargo fetch (crates into the cargo cache). Both need network. The tasks add new crates (tree-sitter, gpui-component, ffmpeg-next, objc2 AVFoundation), so the coder needs network too: run with --coder set to the absolute path of tools/foreman/codex-coder.sh."
+remedy = "Install Rust 1.100.1 with rustfmt and clippy, git, uv, Python 3.11 or newer, ffmpeg and ffprobe with libx264, TeX with latex and dvisvgm, and on macOS full Xcode with the Metal toolchain, pkg-config and the FFmpeg development libraries (libavcodec 62 or newer; brew install ffmpeg pkg-config) for the ffmpeg backend. Run with --check-timeout 3600: the first app, player and export checks build the GUI and render final clips cold. The setup step (network) runs uv sync --frozen for the check environment (tests/walking-skeleton/py: Pillow, NumPy) and fills the uv cache for the pinned runtime (python/runtime: Python 3.12, Manim 0.22.1, matplotlib, pandas, about 300 MB), then cargo fetch. Tasks add crates (zip, sha2, uuid, serde_json, objc2 AVFoundation, ffmpeg-next behind a feature), so run with --coder set to the absolute path of tools/foreman/codex-coder.sh, which has network."
 
 [execution]
 parallel = 1
 independent = ["linear", "negative"]
 
 [[tasks]]
-id = "reader"
-goal = """S1: measure how much real slide code a GUI could edit.
-Add the workspace member spikes/reader: crate spike-reader (binary plus library), Rust only, parsing Python with the tree-sitter and tree-sitter-python crates. Add "spikes/reader" to [workspace] members in the root Cargo.toml; keep the existing members.
-Commands (output on stdout, nothing else):
-  spike-reader statements --lang deck|manim --vocab FILE PATH...   one JSON object per line: {"file","line","tier","construct"}
-  spike-reader summary --lang deck|manim --vocab FILE PATH...      one JSON object: {"language","files","statements","tier1","tier2","tier3","locked"}
-PATH may be a file or a directory (all *.py below it, sorted). "files" counts the .py files read. "locked" maps a construct name to its count over tier-3 statements and must add up to tier3. "construct" names what the statement is: for a call statement or an assignment of a call, the called name (the last name of the callee: "forecast_pair", "Axes", "move_to" for self.d.move_to(...), "add_updater", "custom", "run_code"); for an assignment of anything else "assign"; for a tuple target "tuple-assign"; for compound statements "for", "if", "with", "while", "try". The labelled fixtures give the expected construct for every tier-3 statement and the check compares it.
-Rules, read with tests/risk-spikes/README.md and tests/risk-spikes/vocabulary.toml (the [deck] or [manim] table):
-- Counted statements: the statements directly in the body of a method whose name is in `scopes`, defined directly in a class body. A compound statement (for, if, with, while, try) counts once, with its body. Docstrings and `pass` are not counted. Nothing else is counted.
-- Tier 3 (locked): any statement that is not a vocabulary statement, and any statement whose own call is an `escape` name (bare or as self.<name>).
-- A vocabulary statement is an expression statement whose value is a vocabulary call, or an assignment to a single target (a name or self.<attr>) whose value is a vocabulary call. Tuple targets are tier 3.
-- A vocabulary call is: a bare call to a `functions` name; a call self.<m>(...) with m in `methods`; or a `chain` method call (or `.animate` access) on an object reference or on another vocabulary call, every link of the chain being in `chain`.
-- Tier 1: a vocabulary statement whose every argument (positional and keyword, recursively) is literal. Literal: numbers, strings (not f-strings), True/False/None, a unary minus on a literal, tuples, lists, sets and dicts of literals, a bare name, an object reference used whole as an argument (self.a, self.a.b.c, or name.attr), arithmetic whose operands are numbers or bare names, and a vocabulary call whose own arguments are literal.
-- Tier 2: a vocabulary statement with at least one non-literal argument (f-strings, comprehensions, starred arguments, lambdas, calls that are not literal vocabulary calls, arithmetic involving attributes, ...).
-The hand-labelled fixtures tests/risk-spikes/fixtures/tiers_deck.py and tiers_manim.py are the ground truth ("# expect: N" on the first line of each counted statement). The reader must match them exactly.
-Then run the summary on tests/fixtures/defense/slides (--lang deck) and tests/fixtures/manim-gallery (--lang manim) and write docs/spikes/s1-reader.md with the headings ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design. Results quote both summaries verbatim as ```json blocks, give the tier shares as percentages, and list the 15 most common locked constructs of the defense deck with a one-line note each on whether it should become vocabulary, an extension or stay code. Verdict starts with "Holds", "Holds with changes" or "Fails": the bet holds if tiers 1 and 2 together are at least 70% of the defense deck's statements, is revisited below 50%, and in between the findings say what failed.
-Unit tests in the crate cover the tier rules. Must pass fmt, clippy -D warnings and tests."""
-checks = ["fmt", "clippy", "test", "reader"]
+id = "format"
+goal = """W1: .scn v0 reads and writes slide code, the deck's lib/ modules, theme and assets, and the trust store records decks created here.
+In crates/scn-core (library; thiserror for errors), implement exactly the format in tests/walking-skeleton/README.md section ".scn v0": the entry table and order, deterministic writing (deflate, 1980-01-01 dates, mode 0644, no extra fields, sorted two-space JSON), every rejection listed there, the executable hash, and extraction to the worker folder layout. Public API (names may differ, behaviour may not): Deck::create(title), Deck::open(path), Deck::save(path), Deck::import_slide(py_path) (every top-level class X(Slide), ids from the file name), Deck::set_lib(rel, bytes), Deck::add_asset(logical, bytes), Deck::extract(dir), Deck::executable_hash(), Deck::deck_id().
+Trust store (module trust): HOME/trust.json, a JSON array of {"deck_id", "executable_hash"}; record(deck), is_trusted(deck) (true only when both match), written atomically. HOME is SCENIMA_HOME or the OS app-data folder (macOS ~/Library/Application Support/Scenima, Linux $XDG_DATA_HOME/scenima).
+Dev tool: the example crates/scn-core/examples/scn_tool.rs with every subcommand of the README's scn_tool table, JSON on stdout only. Unit and integration tests cover round trips, determinism and each rejection.
+Add the crates scn-core needs to [workspace.dependencies] in the root Cargo.toml (zip, sha2, uuid, serde, serde_json, thiserror, toml as needed) and use them with { workspace = true }.
+Deck::create writes the default theme.toml given in the README. Files: exactly the task's owns list (split modules as listed; a listed file may stay unused only if empty of code it does not need). Must pass fmt, clippy -D warnings, tests, and the format check (tests/walking-skeleton/check_format.py)."""
+checks = ["fmt", "clippy", "test", "format"]
 owns = [
   "Cargo.toml",
   "Cargo.lock",
-  "spikes/reader/Cargo.toml",
-  "spikes/reader/src/main.rs",
-  "spikes/reader/src/lib.rs",
-  "spikes/reader/src/tiers.rs",
-  "docs/spikes/s1-reader.md",
+  "crates/scn-core/Cargo.toml",
+  "crates/scn-core/src/lib.rs",
+  "crates/scn-core/src/scn.rs",
+  "crates/scn-core/src/manifest.rs",
+  "crates/scn-core/src/trust.rs",
+  "crates/scn-core/src/error.rs",
+  "crates/scn-core/examples/scn_tool.rs",
+  "crates/scn-core/tests/scn_format.rs",
 ]
-context = ["docs/design.md", "AGENTS.md", "tests/risk-spikes/README.md", "tests/risk-spikes/vocabulary.toml", "tests/risk-spikes/fixtures/tiers_deck.py", "tests/risk-spikes/fixtures/tiers_manim.py", "tests/fixtures/defense/README.md", "tests/fixtures/defense/slides/HOW_TO_EDIT.md", "tests/fixtures/defense/deck/stage.py"]
+context = ["docs/design.md", "AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_format.py"]
 
 [[tasks]]
-id = "worker"
-goal = """S3: a uv-managed Python worker renders the frame at a given step and returns per-object bounds.
-Python (in spikes/worker/python, environment pinned by its pyproject.toml and uv.lock: Python 3.12, Manim CE 0.22.1; do not change them): package scenima_spike, a minimal slide language in the style of the defense deck (tests/fixtures/defense/slides/HOW_TO_EDIT.md):
-- class Slide with methods objects(), layout(), script(), and in script: self.start(), self.click(name), self.play(*verbs).
-- objects: text(str), formula(tex) (MathTex), box(width, height, color) (a filled rectangle, opacity 1); layout: look(*items, at=(x, y), size=None, color=None, anchor="top_left"|"center"), positions in px on a 1920 x 1080 frame with the origin at the top left; verbs: show(x), hide(x), move(x, dx=0, dy=0) in px.
-- An object is visible once shown and until hidden. Step 0 is the state at the end of the start() page; step k the state at the end of the k-th click.
-Worker: python -m scenima_spike.worker (with PYTHONPATH=spikes/worker/python) reads JSON requests one per line on stdin and answers one JSON line each on stdout, in order, and nothing else on stdout:
-  {"id":N,"method":"render_frame","params":{"file":PATH,"slide":CLASS,"step":K,"out":PNG}} -> {"id":N,"result":{"png":PNG,"width":1920,"height":1080,"ms":RENDER_MS,"objects":[{"name","visible","x","y","w","h"}, ...]}}
-  "objects" lists every Mobject attribute set in objects(), by attribute name, with its bounds in px (top-left x, y, width, height; geometry without stroke width). Errors answer {"id":N,"error":{"message":...}} and the worker keeps serving. {"id":N,"method":"shutdown"} answers and exits.
-  The worker stays warm between requests (Manim imported once). Rendering the frame at a step must not render the whole video: skip animations to the end of the step and capture one frame.
-Rust: workspace member spikes/worker, crate spike-worker (library): WorkerClient that spawns the worker (python path from SCENIMA_SPIKE_PYTHON, default spikes/worker/python/.venv/bin/python relative to the workspace root), sends render_frame and parses the reply into typed structs, with an #[ignore] integration test tests/render.rs that renders tests/risk-spikes/fixtures/worker_slide.py at step 1 and asserts the panel's bounds. Add "spikes/worker" to the workspace members; keep the others.
-Write docs/spikes/s3-worker.md with ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design: cold start time, warm frame time per step (median of 5), bounds accuracy, how bounds of text and formulas were measured, what the full slide language would need. Verdict starts with "Holds", "Holds with changes" or "Fails".
-The worker check also requires each warm frame (any request after the first) to report at most 1500 ms, no .mp4 written anywhere in the checkout or the temp directory during the check, and cargo test -p spike-worker -- --include-ignored to pass.
-Must pass fmt, clippy -D warnings, tests, and the worker check (tests/risk-spikes/check_worker.py)."""
-checks = ["fmt", "clippy", "test", "worker"]
-after = ["reader"]
+id = "runtime"
+goal = """W2: first run installs the pinned Python and Manim runtime, and a worker pool answers requests.
+New workspace member crates/scn-runtime (library, thiserror, tracing). Implement the README section "Runtime and workers": embed python/runtime's pyproject.toml, uv.lock and .python-version and every file under python/scenima/scenima/ (build.rs or include_str!, so the binary carries them and a source change changes VERSION); install into HOME/runtime/VERSION with `uv sync --frozen` (UV_PROJECT_ENVIRONMENT=.../venv), idempotent (a marker written only after success; a half-finished install is redone; a second install with the same VERSION downloads and rebuilds nothing and reports installed=false); uv from SCENIMA_UV or PATH, with a clear error when missing.
+Pool: N workers started lazily (`python -m scenima.worker`, PYTHONPATH=HOME/runtime/VERSION/src, cwd a temp dir), JSON-RPC 2.0 over stdio, requests spread over idle workers and answered concurrently; every request has a deadline after which that worker is killed and replaced and the request fails with a timeout error; a worker that exits or breaks the protocol is replaced and its request fails; dropping the pool shuts workers down (shutdown, then kill after 5 s). Reuse what spikes/worker learned (reader thread per worker, recv_timeout, stdin handling).
+Python: python/scenima/scenima/__init__.py and worker.py with ping, debug.sleep, debug.exit, debug.garbage and shutdown (the language task adds the deck methods). Nothing but protocol lines on stdout (redirect prints and Manim logs to stderr).
+Dev tool: crates/scn-runtime/examples/runtime.rs with the README's install, ping, deadline, crash, protocol, drop and call subcommands. Tests that need uv, Python or the network are #[ignore] (CI has neither); pure logic (VERSION, marker, JSON-RPC framing) has unit tests.
+Add "crates/scn-runtime" to the workspace members, keeping the others. Must pass fmt, clippy -D warnings, tests, and the runtime check (tests/walking-skeleton/check_runtime.py)."""
+checks = ["fmt", "clippy", "test", "runtime"]
+after = ["format"]
 owns = [
   "Cargo.toml",
   "Cargo.lock",
+  "crates/scn-runtime/Cargo.toml",
+  "crates/scn-runtime/build.rs",
+  "crates/scn-runtime/src/lib.rs",
+  "crates/scn-runtime/src/install.rs",
+  "crates/scn-runtime/src/pool.rs",
+  "crates/scn-runtime/src/rpc.rs",
+  "crates/scn-runtime/src/error.rs",
+  "crates/scn-runtime/examples/runtime.rs",
+  "crates/scn-runtime/tests/pool.rs",
+  "python/scenima/scenima/__init__.py",
+  "python/scenima/scenima/worker.py",
+]
+context = ["docs/design.md", "AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_runtime.py", "spikes/worker/src/lib.rs", "python/runtime/pyproject.toml", "docs/spikes/s3-worker.md"]
+
+[[tasks]]
+id = "language"
+goal = """W3 (slide language): the scenima Python package renders two slides ported from the defense deck, frame by frame and as per-step clips.
+Port into python/scenima/scenima/ the parts of the defense deck's slide language (tests/fixtures/defense/deck/, mainly stage.py, layout.py, statics.py, plots.py, theme.py, deck/manim/) that ZeroInput (slides/part1.py) and Optima (slides/part4.py) use: Slide (objects, layout, script, speaker_notes, title, settings), start/click with seconds, autoplay, loop, transition and transition_seconds, play with fractional times, pause, show_now, add, remove; formula with named parts, text, plot (a matplotlib picture from a deck lib/ script, drawn at twice its size with a transparent background, cached by content); look, right_of and the deck's colours; the verbs show (rise), hide, restyle, shrink_away, reshape, show_one_by_one; notes, bridge, not_spoken. Leave out Keynote, AppleScript, statics-as-Keynote-objects and blocks: in Scenima everything, including added pictures and text, is drawn in the frame. The theme comes from the deck's theme.toml (colours and fonts as module constants, background colour of the frame).
+Port the two slides into the example deck source examples/defense/: theme.toml (the deck's colours, background #FFFFFF, font Avenir Next), slides/zero_input.py (class ZeroInput) and slides/optima.py (class Optima), their code kept as close to the originals as the language allows (from scenima import *; helpers from lib), lib/ with the helpers they need (cycle_activity and what it imports, centre_line, the Optima figure script marginals.py with its campaign and style modules from tests/walking-skeleton/fixtures/defense-sources, reading data through scenima's asset paths), and assets/data/campaign/*.csv (the CSVs from defense-sources). Keep the speaker notes; numbers in Optima's notes are computed from the data as in the original.
+Worker (python/scenima/scenima/worker.py): add deck.load, render_frame and render_clips exactly as in the README sections "Runtime and workers" and "Rendering": frames of the whole 1920 x 1080 slide on the theme background, the title drawn at the deck's header place, per-step clips (Manim sections or equivalent) whose last frame equals the frame at that step, dissolve transitions rendered into the clip, no video rendered for render_frame.
+The language check renders both slides and compares each step's frame inside the clip box (x 100..1820, y 175..995) with the original deck's renders in tests/walking-skeleton/fixtures/reference (ZeroInput: the last frames of its start and activity clips; Optima: the three marginals pictures placed at (100, 180), 1720 x 780), and compares clip lengths with the originals (1.533 s and 1.833 s). The owns list is the layout of python/scenima and examples/defense: put each ported helper in the listed module (deck/manim/base and equations into manim_base.py and equations.py; sections/part1_transients/figures/graph.py and common.py from defense-sources into lib/drawings/graph.py, without networkx, which the runtime does not pin; campaign, figure style and mpl_common into lib/). Describe what differs and why in examples/defense/PORTING.md (constructs ported, changed or left out, and every place the port is not a copy of the original).
+Must pass fmt, clippy -D warnings, tests, and the language check (tests/walking-skeleton/check_language.py)."""
+checks = ["fmt", "clippy", "test", "language"]
+after = ["runtime"]
+owns = [
+  "python/scenima/scenima/__init__.py",
+  "python/scenima/scenima/worker.py",
+  "python/scenima/scenima/stage.py",
+  "python/scenima/scenima/layout.py",
+  "python/scenima/scenima/verbs.py",
+  "python/scenima/scenima/objects.py",
+  "python/scenima/scenima/plots.py",
+  "python/scenima/scenima/theme.py",
+  "python/scenima/scenima/assets.py",
+  "python/scenima/scenima/render.py",
+  "python/scenima/scenima/clips.py",
+  "python/scenima/scenima/manim_base.py",
+  "python/scenima/scenima/equations.py",
+  "python/scenima/scenima/easing.py",
+  "examples/defense/PORTING.md",
+  "examples/defense/theme.toml",
+  "examples/defense/slides/zero_input.py",
+  "examples/defense/slides/optima.py",
+  "examples/defense/lib/__init__.py",
+  "examples/defense/lib/drawings/__init__.py",
+  "examples/defense/lib/drawings/cycle_activity.py",
+  "examples/defense/lib/drawings/cycle_network.py",
+  "examples/defense/lib/drawings/nodes.py",
+  "examples/defense/lib/drawings/graph.py",
+  "examples/defense/lib/drawings/place_line.py",
+  "examples/defense/lib/drawings/verbs.py",
+  "examples/defense/lib/figures/__init__.py",
+  "examples/defense/lib/figures/marginals.py",
+  "examples/defense/lib/figures/mpl_common.py",
+  "examples/defense/lib/figures/figstyle.py",
+  "examples/defense/lib/campaign.py",
+  "examples/defense/lib/style.py",
+  "examples/defense/assets/data/campaign/chen.csv",
+  "examples/defense/assets/data/campaign/henon.csv",
+  "examples/defense/assets/data/campaign/importances.csv",
+  "examples/defense/assets/data/campaign/lorenz.csv",
+  "examples/defense/assets/data/campaign/rossler.csv",
+  "crates/scn-runtime/build.rs",
+]
+context = ["docs/design.md", "AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_language.py", "tests/fixtures/defense/slides/HOW_TO_EDIT.md", "tests/fixtures/defense/deck/stage.py", "tests/fixtures/defense/slides/part1.py", "tests/fixtures/defense/slides/part4.py", "tests/walking-skeleton/fixtures/defense-sources/sections/part4_hpo/figures/marginals.py"]
+
+[[tasks]]
+id = "render"
+goal = """W3 (rendering): a render cache and priority scheduler turn a deck into frames and per-step clips.
+In crates/scn-runtime, module render: Renderer over the pool and a cache folder, implementing the README section "Rendering": cache keys from the slide's id and code, every lib/ file, every asset, the theme, the runtime VERSION, the kind, the step and the quality (SHA-256); cached results are reused without asking a worker; writes are atomic (temp file then rename), so an interrupted render leaves no entry; a priority queue in which the visible step's frame jumps every queued job; a failed or timed-out render reports its error and caches nothing. The worker side (render_frame, render_clips) exists from the language task.
+Dev tool: crates/scn-runtime/examples/render.rs as in the README (extracts the deck to a temp worker folder, runs the jobs, prints the JSON). Logic tests (keys, queue order) need no Python; tests that render are #[ignore].
+Must pass fmt, clippy -D warnings, tests, and the render check (tests/walking-skeleton/check_render.py)."""
+checks = ["fmt", "clippy", "test", "render"]
+after = ["language"]
+owns = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "crates/scn-runtime/Cargo.toml",
+  "crates/scn-runtime/src/lib.rs",
+  "crates/scn-runtime/src/render.rs",
+  "crates/scn-runtime/src/cache.rs",
+  "crates/scn-runtime/src/queue.rs",
+  "crates/scn-runtime/examples/render.rs",
+  "crates/scn-runtime/tests/render.rs",
+]
+context = ["docs/design.md", "AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_render.py"]
+
+[[tasks]]
+id = "player"
+goal = """W3 (playback): step clips decode into frames and play by the presenting rules.
+New workspace member crates/scn-media (library): the decoders from spikes/decode moved here and cleaned up (AVFoundation on macOS through objc2, compiled only there; FFmpeg through ffmpeg-next behind the cargo feature "ffmpeg", off by default, the Linux backend), yielding RGBA or BGRA frames with timestamps, plus seeking to the last frame; and StepPlayer, a state machine with no window that implements the README section "Presenting" exactly (first frame on entry, autoplay or a press to play, held last frame, a press while playing jumps to the end, next step or next slide's start, back to the previous step's last frame held, back from a start to the previous slide's last step, nothing before the first or after the last). Unit tests, named for the rules, cover the state machine without decoding.
+Dev tool: crates/scn-media/examples/player.rs as in the README, decoding the deck's real final clips (rendered through scn-runtime's Renderer with the given home and cache).
+Add "crates/scn-media" to the workspace members, keeping the others. Must pass fmt, clippy -D warnings, tests, and the player check (tests/walking-skeleton/check_player.py)."""
+checks = ["fmt", "clippy", "test", "player"]
+after = ["render"]
+owns = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "crates/scn-media/Cargo.toml",
+  "crates/scn-media/src/lib.rs",
+  "crates/scn-media/src/avf.rs",
+  "crates/scn-media/src/ffmpeg.rs",
+  "crates/scn-media/src/frame.rs",
+  "crates/scn-media/src/player.rs",
+  "crates/scn-media/examples/player.rs",
+  "crates/scn-media/tests/player.rs",
+]
+context = ["docs/design.md", "AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_player.py", "spikes/decode/src/lib.rs", "spikes/decode/src/avf.rs", "spikes/decode/src/ffmpeg.rs", "docs/spikes/s4-decode.md"]
+
+[[tasks]]
+id = "app"
+goal = """W3 and W5 in the app: open or make a deck, see its rendered frames, present it full screen, and run Python only for decks created here.
+In crates/scenima (anyhow, tracing; GPUI and gpui-component through the workspace): a window with File > New deck..., Open..., Import slide (.py)..., a slide list, a step list for the selected slide, and a canvas showing the rendered frame of the selected step (rendered through scn-runtime's Renderer, the visible step first; first run installs the runtime with a progress message); Present (menu and Cmd+Enter) opens full screen on a chosen display (the display list as GPUI reports it, default the one the window is on) and plays the deck with scn-media's StepPlayer: Space and right next, left back, Esc leaves. The look stays plain in this milestone (dark, readable); no editor, inspector or presenter view.
+Trust stub (W5): scn-core's trust store. New deck and Import slide in the app record the deck; any other deck (unknown id, or code changed elsewhere) opens view-only: no worker starts, the runtime is not installed for it and nothing renders, the canvas says the deck can't run code yet, and Present is disabled.
+Automation: `scenima --automation SCRIPT.json` exactly as in the README section "App automation", in the real app with a real window, events as JSON lines on stdout, then exit (non-zero after an "error" event or a timeout). `scenima export` is the export task's.
+Must pass fmt, clippy -D warnings, tests, and the app check (tests/walking-skeleton/check_app.py, which opens windows and goes full screen on the first display). Owner check (not automated): present both ported slides full screen on the built-in display and on an external one, and judge the playback smooth."""
+checks = ["fmt", "clippy", "test", "app"]
+after = ["player"]
+owns = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "crates/scenima/Cargo.toml",
+  "crates/scenima/src/main.rs",
+  "crates/scenima/src/app.rs",
+  "crates/scenima/src/canvas.rs",
+  "crates/scenima/src/present.rs",
+  "crates/scenima/src/automation.rs",
+  "crates/scenima/src/deck_view.rs",
+  "crates/scenima/src/menu.rs",
+  "crates/scenima/src/displays.rs",
+]
+context = ["docs/design.md", "AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_app.py", "spikes/editor/src/main.rs", "docs/spikes/s2-editor.md", "crates/scenima/src/main.rs"]
+
+[[tasks]]
+id = "export"
+goal = """W4: a basic HTML export plays the deck in a browser.
+New workspace member crates/scn-export (library): HTML export exactly as in the README section "HTML export": one self-contained file, every step's final-quality clip as a base64 data URI, the step table as JSON in the scenima-deck script element, and a small hand-written player (no framework, no network) with the presenting rules: Space and right next, left back, autoplay steps, held last frames, back shows the previous step's last frame at once, F for full screen, slides scaled to fit the window with the 16:9 frame letterboxed. Untrusted decks are refused.
+CLI: `scenima export DECK.scn --html OUT.html [--home H]` in crates/scenima (clap), rendering missing clips through scn-runtime.
+Add "crates/scn-export" to the workspace members, keeping the others. Must pass fmt, clippy -D warnings, tests, and the export check (tests/walking-skeleton/check_export.py). Owner check (not automated): the exported file plays both ported slides in Safari and Chrome, keys included."""
+checks = ["fmt", "clippy", "test", "export"]
+after = ["app"]
+owns = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "crates/scn-export/Cargo.toml",
+  "crates/scn-export/src/lib.rs",
+  "crates/scn-export/src/html.rs",
+  "crates/scn-export/src/player.js",
+  "crates/scn-export/src/player.css",
+  "crates/scn-export/tests/export.rs",
+  "crates/scenima/Cargo.toml",
+  "crates/scenima/src/main.rs",
+  "crates/scenima/src/cli.rs",
+]
+context = ["docs/design.md", "AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_export.py"]
+
+[[tasks]]
+id = "cleanup"
+goal = """Remove the risk-spikes code now that its findings live in docs/design.md and docs/spikes/.
+Delete spikes/ (reader, worker, decode, editor) and tests/risk-spikes/, take their entries out of the root Cargo.toml (members and any workspace dependency nothing uses any more) and regenerate Cargo.lock. Keep docs/spikes/. The workspace members are then exactly crates/scn-core, crates/scn-runtime, crates/scn-media, crates/scn-export and crates/scenima. Update tests/foundation/check_workspace.py to the five crates, keeping its other rules (edition 2024 everywhere, the pinned toolchain, gpui pinned exactly and used only by crates/scenima, Cargo.lock locking gpui, scn-core with a public function and a unit test, anywhere under crates/scn-core/src); it must pass. Nothing outside spikes/, tests/risk-spikes/, Cargo.toml, Cargo.lock and that check may change.
+Must pass fmt, clippy -D warnings, tests, and the cleanup check (tests/walking-skeleton/check_cleanup.py)."""
+checks = ["fmt", "clippy", "test", "cleanup"]
+after = ["export"]
+owns = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "tests/foundation/check_workspace.py",
+  "spikes/decode/Cargo.toml",
+  "spikes/decode/src/avf.rs",
+  "spikes/decode/src/bin/decode-bench.rs",
+  "spikes/decode/src/bin/decode-play.rs",
+  "spikes/decode/src/ffmpeg.rs",
+  "spikes/decode/src/lib.rs",
+  "spikes/editor/Cargo.toml",
+  "spikes/editor/src/lib.rs",
+  "spikes/editor/src/main.rs",
+  "spikes/editor/tests/patch.rs",
+  "spikes/reader/Cargo.toml",
+  "spikes/reader/src/lib.rs",
+  "spikes/reader/src/main.rs",
+  "spikes/reader/src/tiers.rs",
   "spikes/worker/Cargo.toml",
-  "spikes/worker/src/lib.rs",
-  "spikes/worker/tests/render.rs",
+  "spikes/worker/python/.python-version",
+  "spikes/worker/python/pyproject.toml",
   "spikes/worker/python/scenima_spike/__init__.py",
   "spikes/worker/python/scenima_spike/language.py",
   "spikes/worker/python/scenima_spike/render.py",
   "spikes/worker/python/scenima_spike/worker.py",
-  "docs/spikes/s3-worker.md",
+  "spikes/worker/python/uv.lock",
+  "spikes/worker/src/lib.rs",
+  "spikes/worker/tests/fixtures/loop_slide.py",
+  "spikes/worker/tests/render.rs",
+  "tests/risk-spikes/README.md",
+  "tests/risk-spikes/check_decode.py",
+  "tests/risk-spikes/check_editor.py",
+  "tests/risk-spikes/check_linear.py",
+  "tests/risk-spikes/check_reader.py",
+  "tests/risk-spikes/check_worker.py",
+  "tests/risk-spikes/common.py",
+  "tests/risk-spikes/fakes/fake_decode.py",
+  "tests/risk-spikes/fakes/fake_editor.py",
+  "tests/risk-spikes/fakes/fake_reader.py",
+  "tests/risk-spikes/fakes/fake_worker.py",
+  "tests/risk-spikes/fixtures/tiers_deck.py",
+  "tests/risk-spikes/fixtures/tiers_manim.py",
+  "tests/risk-spikes/fixtures/worker_slide.py",
+  "tests/risk-spikes/linear_issues.toml",
+  "tests/risk-spikes/negative_controls.sh",
+  "tests/risk-spikes/probe.sh",
+  "tests/risk-spikes/setup.sh",
+  "tests/risk-spikes/vocabulary.toml",
 ]
-context = ["docs/design.md", "AGENTS.md", "tests/risk-spikes/README.md", "tests/risk-spikes/fixtures/worker_slide.py", "tests/risk-spikes/check_worker.py", "tests/fixtures/defense/slides/HOW_TO_EDIT.md", "tests/fixtures/defense/deck/stage.py", "spikes/worker/python/pyproject.toml"]
+context = ["AGENTS.md", "tests/walking-skeleton/check_cleanup.py", "tests/foundation/check_workspace.py"]
+
+# Revision 1 (owner review of candidate 0dd911a, 2026-12-18): the app drew no text (gpui_platform built without
+# font-kit) and the HTML export flashed at every step change (videos shown before they had a decoded frame). Two
+# repair tasks and two new checks (fonts, preload) with negative controls; the app and export checks are unchanged.
 
 [[tasks]]
-id = "decode"
-goal = """S4: decode H.264 into GPUI frames smoothly at the deck frame rate, and choose the decoder.
-Workspace member spikes/decode, crate spike-decode, with two backends behind one trait that yields tightly packed BGRA frames (width x height x 4 bytes) with timestamps:
-- avf: AVFoundation (AVAssetReader, 32BGRA output) through the objc2 crates (objc2-av-foundation, objc2-core-media, objc2-core-video), compiled only on macOS (#[cfg(target_os = "macos")]).
-- ffmpeg: ffmpeg-next 9.x (decode plus swscale to BGRA) behind the cargo feature "ffmpeg", off by default so CI builds without FFmpeg libraries.
-Binaries (JSON on stdout, nothing else):
-  decode-bench --backend avf|ffmpeg [--frame N --dump PATH] FILE  decodes every frame as fast as possible; prints {"backend","frames","width","height","seconds","fps","p50_ms","p99_ms"} (per-frame decode time percentiles); --dump writes frame N's BGRA bytes to PATH.
-  decode-play --backend avf|ffmpeg --seconds S FILE  opens a GPUI window and plays the clip at its frame rate for S seconds (looping), decoding on a background thread into a small frame queue and presenting each frame as a GPUI image; prints {"backend","presented","late","dropped","fps"} on exit (late: shown more than one frame period after its due time; dropped: never shown).
-Add "spikes/decode" to the workspace members; keep the others. gpui = { workspace = true }.
-The check generates its 1080p60 test clip with the ffmpeg CLI into target/spike-clips and compares frame 300 with the CLI's own decode.
-The check also requires the player's numbers to be consistent: presented + dropped within 10% of 300 (5 s at 60 fps) and late <= presented. The defense deck renders at 30 fps, so 60 fps is the stricter test; say so in the findings.
-Write docs/spikes/s4-decode.md with ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design: a table of both backends (decode fps, p50/p99, player late and dropped frames, CPU if measured), the licensing consequences (the Homebrew FFmpeg is a GPL build; what shipping each backend would mean, LGPL dynamic linking, AVFoundation on macOS only, what Linux would use), and the recommended decoder per platform. Verdict starts with "Holds", "Holds with changes" or "Fails".
-Must pass fmt, clippy -D warnings, tests, and the decode check (tests/risk-spikes/check_decode.py, which opens a player window for 5 s per backend)."""
-checks = ["fmt", "clippy", "test", "decode"]
-after = ["worker"]
+id = "app-text"
+goal = """W3: the app draws its interface text.
+On macOS GPUI renders no text unless gpui_platform is built with its font-kit feature; the candidate's window shows blank buttons and no labels. Turn on gpui_platform's "font-kit" feature for crates/scenima (in crates/scenima/Cargo.toml; regenerate Cargo.lock), as the README section "App automation" now requires. Change nothing else.
+Must pass fmt, clippy -D warnings, tests, the app check (tests/walking-skeleton/check_app.py) and the fonts check (tests/walking-skeleton/check_fonts.py, which runs `cargo tree -p scenima -e features` and requires gpui_platform_macos feature "font-kit"). Owner check (not automated): the window shows its labels."""
+checks = ["fmt", "clippy", "test", "app", "fonts"]
+after = ["cleanup"]
+owns = [
+  "Cargo.lock",
+  "crates/scenima/Cargo.toml",
+]
+context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_app.py", "tests/walking-skeleton/check_fonts.py"]
+
+[[tasks]]
+id = "export-flicker"
+goal = """W4: changing steps in the exported HTML never flashes.
+In the candidate's export, every step change shows a brief flash before the clip plays: player.js unhides a video written with preload="none" before it has a decoded frame. The clips themselves are continuous. Implement the README section "HTML export" rule: every <video> has preload="auto", and the player shows a step's video only once it has a decoded frame at the position shown (its first frame on entry, its last when held), using requestVideoFrameCallback where available and seeked or loadeddata otherwise; until then the previous picture stays on screen (for example, stack the videos in one place and raise the new one only when it is ready). Keep every presenting rule as it is (Space and right next, left back to the previous step's last frame held, autoplay, held last frames, F full screen, letterboxed 16:9). Update the export tests for preload="auto".
+Must pass fmt, clippy -D warnings, tests, the export check (tests/walking-skeleton/check_export.py) and the preload check (tests/walking-skeleton/check_preload.py, which requires preload="auto" on every video). Owner check (not automated): no flash between steps in Safari and Chrome."""
+checks = ["fmt", "clippy", "test", "export", "preload"]
+after = ["app-text"]
+owns = [
+  "crates/scn-export/src/html.rs",
+  "crates/scn-export/src/player.js",
+  "crates/scn-export/src/player.css",
+  "crates/scn-export/tests/export.rs",
+]
+context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_export.py", "tests/walking-skeleton/check_preload.py"]
+
+# Revision 2 (owner review of candidate 7172200, 2026-12-18): opened from Finder the app could not find latex (GUI apps
+# get a bare PATH); opening a fully cached deck took about 6 s (one full-deck deck.load before the first frame); Back
+# from a slide's start skipped its opening picture. Three repair tasks and three new checks (path, cached, back) with
+# negative controls. model.py gains back_to_opening (absent = the old rule); check_app starts from a cold cache and
+# accepts either Back outcome on zero_input, so the retained tasks' rechecks still pass; check_back holds the new rule.
+
+[[tasks]]
+id = "login-path"
+goal = """W3, W4: workers find the user's tools when the app is opened from Finder.
+Opened from Finder or the Dock, the app's PATH is /usr/bin:/bin:/usr/sbin:/sbin, so the worker fails with "[Errno 2] No such file or directory: 'latex'". Implement the README section "Runtime and workers" rule in crates/scn-runtime (a new module crates/scn-runtime/src/path.rs): run `"$SHELL" -l -c 'printf %s "$PATH"'` at most once per process with a 5 s timeout; the login PATH is that output followed by the inherited PATH's entries not already in it (the inherited PATH when SHELL is unset or the shell fails, times out or prints nothing). Look uv up on the login PATH (unless SCENIMA_UV is set) and run `uv sync` with it (install.rs), and start workers with it (pool.rs), so a first run opened from Finder installs the runtime too. Unit-test the merge and the fallbacks (a stub shell script; no real login shell in tests). Change nothing else.
+Must pass fmt, clippy -D warnings, tests, the runtime check (tests/walking-skeleton/check_runtime.py), the export check (check_export.py) and the path check (check_path.py: an export of the ported deck into an empty home, installing the runtime and rendering cold, with PATH=/usr/bin:/bin:/usr/sbin:/sbin, no SCENIMA_UV and a logging stand-in login shell). Owner check (not automated): the app opened from Finder renders a deck with LaTeX."""
+checks = ["fmt", "clippy", "test", "runtime", "export", "path"]
+after = ["export-flicker"]
+owns = [
+  "crates/scn-runtime/src/lib.rs",
+  "crates/scn-runtime/src/path.rs",
+  "crates/scn-runtime/src/install.rs",
+  "crates/scn-runtime/src/pool.rs",
+  "crates/scn-runtime/tests/pool.rs",
+]
+context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_path.py", "tests/walking-skeleton/check_runtime.py"]
+
+[[tasks]]
+id = "cached-open"
+goal = """W3: a deck whose renders are cached opens at once, with no worker.
+Opening the ported deck with everything cached takes about 6.4 s to the first frame, all of it in canvas::render's full-deck deck.load (it runs every slide's script before anything is shown), and it grows with the number of slides. Implement the README rules ("Rendering", "App automation"): cache each slide's step descriptions (deck.load's title and steps for that slide, kind "steps", same content-hash key as its renders; replace the step-names cache); the renderer starts its worker (and installs the runtime) only for a job that is not cached, so a fully cached deck needs no Python at all (a lazy constructor next to Renderer::new, or a changed one with every caller updated: crates/scn-export/src/lib.rs and crates/scn-media/examples/player.rs are owned here for that); the app takes its slides and steps from the renderer, not from its own deck.load, shows the visible frame as soon as it is available, and emits {"event": "deck_ready"} once every final render of the deck (frames, clips, step descriptions) is available. Keep the visible-step priority, the trust gating (an untrusted deck installs nothing and starts no worker) and "Step discovery alone must never create a cache entry" for a slide that fails.
+Must pass fmt, clippy -D warnings, tests, the render check (check_render.py), the app check (check_app.py) and the cached check (check_cached.py: the second open of the ported deck starts no worker and says deck_ready within 3 s of deck_opened)."""
+checks = ["fmt", "clippy", "test", "render", "app", "cached"]
+after = ["login-path"]
+owns = [
+  "crates/scn-runtime/src/render.rs",
+  "crates/scn-runtime/src/cache.rs",
+  "crates/scn-runtime/src/queue.rs",
+  "crates/scn-runtime/examples/render.rs",
+  "crates/scn-runtime/tests/render.rs",
+  "crates/scenima/src/app.rs",
+  "crates/scenima/src/canvas.rs",
+  "crates/scenima/src/present.rs",
+  "crates/scenima/src/automation.rs",
+  "crates/scn-export/src/lib.rs",
+  "crates/scn-media/examples/player.rs",
+]
+context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_cached.py", "tests/walking-skeleton/check_render.py", "tests/walking-skeleton/check_app.py"]
+
+[[tasks]]
+id = "back-opening"
+goal = """W3, W4: Back shows a slide's opening picture when it looks different.
+Today Back from a slide's start always goes to the previous slide's last step, so a slide whose opening picture differs from the previous slide's last picture never shows that opening again. Implement the README rules: render_clips also writes the slide's opening picture ("opening": the first step's clip's first frame, a 1920 x 1080 PNG in out_dir whatever the quality, from the frame handed to the encoder; README "Runtime and workers"); the renderer computes back_to_opening per slide on full renders (README "Rendering": the opening differs from the start's frame and, unless first, from the previous slide's last step frame; "the same" is no 80 px tile with a mean absolute RGB difference above 2), caches only the slide's own parts with its clips (the opening PNG and its comparison with the start's frame) and makes the comparison with the previous slide each time the report is built, from the cached opening and the previous slide's cached last frame, so an edit to or reordering of another slide never leaves a stale fact (unit-test both), and reports it in the render tool's output; a fully cached deck still opens with no worker within 3 s; scn_media::StepPlayer takes it per slide and applies the new Back rule (README "Presenting": from a start that is playing or held on a slide with back_to_opening, the same start, first; otherwise as before), with unit tests; the player tool, the app's presenter and the HTML export use it, and the export's step table carries it per slide and its player.js applies the same rule (without bringing back any flash).
+Must pass fmt, clippy -D warnings, tests, and the language, render, player, app, export, path, cached and back checks (check_back.py: the facts against the final clips, then the player tool, the step table and the app). Owner check (not automated): in Safari and Chrome, Back from zero_input shows its opening picture, then Optima's last step."""
+checks = ["fmt", "clippy", "test", "language", "render", "player", "app", "export", "path", "cached", "back"]
+after = ["cached-open"]
 owns = [
   "Cargo.toml",
   "Cargo.lock",
-  "spikes/decode/Cargo.toml",
-  "spikes/decode/src/lib.rs",
-  "spikes/decode/src/avf.rs",
-  "spikes/decode/src/ffmpeg.rs",
-  "spikes/decode/src/bin/decode-bench.rs",
-  "spikes/decode/src/bin/decode-play.rs",
-  "docs/spikes/s4-decode.md",
+  "python/scenima/scenima/clips.py",
+  "crates/scn-runtime/Cargo.toml",
+  "crates/scn-runtime/src/render.rs",
+  "crates/scn-runtime/src/cache.rs",
+  "crates/scn-runtime/examples/render.rs",
+  "crates/scn-runtime/tests/render.rs",
+  "crates/scn-media/src/lib.rs",
+  "crates/scn-media/src/player.rs",
+  "crates/scn-media/examples/player.rs",
+  "crates/scn-media/tests/player.rs",
+  "crates/scenima/src/app.rs",
+  "crates/scenima/src/canvas.rs",
+  "crates/scenima/src/present.rs",
+  "crates/scn-export/src/lib.rs",
+  "crates/scn-export/src/html.rs",
+  "crates/scn-export/src/player.js",
+  "crates/scn-export/tests/export.rs",
 ]
-context = ["docs/design.md", "AGENTS.md", "tests/risk-spikes/check_decode.py", "crates/scenima/src/main.rs"]
+context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/model.py", "tests/walking-skeleton/check_back.py", "tests/walking-skeleton/check_player.py"]
 
-[[tasks]]
-id = "editor"
-goal = """S2: a GPUI code editor accepts programmatic patches without losing cursor or undo, and a window goes full screen on a chosen display.
-Workspace member spikes/editor, crate spike-editor (binary plus library), using gpui-component 1.0.0's multi-line code editor (InputState in code-editor mode with Python highlighting). Add gpui-component = "=1.0.0" to [workspace.dependencies] and use it as gpui-component = { workspace = true }; add "spikes/editor" to the workspace members, keeping the others.
-Library: apply_patch(editor, byte_range, new_text) applies an edit made by the program (as the GUI or an agent would) through the editor's own API.
-Tests (gpui's headless test support, cargo test -p spike-editor; tests that need a window may be #[ignore]) named exactly:
-  patch_keeps_cursor_before          a patch after the cursor leaves the cursor where it was
-  patch_shifts_cursor_after          a patch before the cursor shifts it by the length change
-  patch_over_cursor_moves_it_to_end  a patch whose range contains the cursor puts it at the end of the new text
-  patch_is_one_undo_step             one undo reverts the whole patch and nothing else
-  user_undo_survives_patch           typing, then a patch, then undo twice reverts the patch and then the typing
-  redo_reapplies_patch               redo after undoing a patch reapplies it
-If gpui-component cannot do one of these through its API, wrap it (own undo grouping, cursor remapping) and say so in the findings.
-Binary: spike-editor opens a window with the editor on a sample slide file; spike-editor --list-displays prints a JSON array of displays [{"id","width","height","primary"}] (ids and sizes as GPUI reports them, in points) and exits; spike-editor --fullscreen --display ID opens the window full screen on that display; adding --report makes it print {"display","fullscreen","width","height"} once the window is full screen (its size in the same units) and exit. The check runs --report on the first listed display.
-Write docs/spikes/s2-editor.md with ## Question, ## Method, ## Results, ## Verdict, ## Consequences for the design: what gpui-component's editor does well and badly for slide code (highlighting, large files, IME, find, multi-cursor), how patches keep cursor and undo, and how full screen on a chosen display works. Verdict starts with "Holds", "Holds with changes" or "Fails". Owner check (not automated): full screen on a second display once one is connected; the built-in display is checked automatically.
-Must pass fmt, clippy -D warnings, tests, and the editor check (tests/risk-spikes/check_editor.py)."""
-checks = ["fmt", "clippy", "test", "editor"]
-after = ["decode"]
-owns = [
-  "Cargo.toml",
-  "Cargo.lock",
-  "spikes/editor/Cargo.toml",
-  "spikes/editor/src/main.rs",
-  "spikes/editor/src/lib.rs",
-  "spikes/editor/tests/patch.rs",
-  "docs/spikes/s2-editor.md",
-]
-context = ["docs/design.md", "AGENTS.md", "tests/risk-spikes/check_editor.py", "crates/scenima/src/main.rs"]
-
-# Foundation landed (audited at 3f18408, in main's history): the pinned toolchain, the CI workflow and the two crates.
+# risk-spikes landed (audited at 36b846d, in main's history): its findings, and the spike code the runtime, player and
+# app reuse (spikes/ stays until the cleanup task).
 [prerequisites]
-foundation = [".github/workflows/ci.yml", "rust-toolchain.toml", "crates/scn-core/src/lib.rs", "crates/scenima/src/main.rs", "CONTRIBUTING.md"]
+risk-spikes = ["docs/spikes/s1-reader.md", "docs/spikes/s2-editor.md", "docs/spikes/s3-worker.md", "docs/spikes/s4-decode.md"]
 
-[coverage.S1]
-tasks = ["reader"]
-acceptance = ["reader", "test", "negative"]
+[coverage.W1]
+tasks = ["format"]
+acceptance = ["format", "test", "negative"]
 
-[coverage.S2]
-tasks = ["editor"]
-acceptance = ["editor", "test", "negative"]
+[coverage.W2]
+tasks = ["runtime"]
+acceptance = ["runtime", "test", "negative"]
 
-[coverage.S3]
-tasks = ["worker"]
-acceptance = ["worker", "test", "negative"]
+[coverage.W3]
+tasks = ["language", "render", "player", "app", "cleanup", "app-text", "login-path", "cached-open", "back-opening"]
+acceptance = ["language", "render", "player", "app", "cleanup", "fonts", "path", "cached", "back", "negative"]
 
-[coverage.S4]
-tasks = ["decode"]
-acceptance = ["decode", "test", "negative"]
+[coverage.W4]
+tasks = ["export", "export-flicker", "login-path", "back-opening"]
+acceptance = ["export", "preload", "path", "back", "negative"]
+
+[coverage.W5]
+tasks = ["format", "app"]
+acceptance = ["format", "app", "negative"]

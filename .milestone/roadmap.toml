@@ -58,7 +58,7 @@ after = ["editing"]
 [milestones.commitments]
 A1 = "Editing at a selected step creates .animate animations; step 0 sets the start state."
 A2 = "The step timeline edits duration, delay, easing, lag and grouping, and loop steps work."
-A3 = "Clips and reversed clips render in parallel from a cache, and carry-over between slides works."
+A3 = "Step clips render in parallel from a cache, and carry-over between slides works."
 
 [[milestones]]
 id = "design"
@@ -95,8 +95,8 @@ goal = "Give the talk from Scenima and share it as HTML or PPTX."
 areas = ["presenting", "export-html", "export-pptx", "cli"]
 after = ["animation"]
 [milestones.commitments]
-P1 = "Speaker view, clicker input, reverse steps and rehearsal timing work, and a present-ready .scn plays without Python."
-P2 = "HTML export is self-contained and offline with the same step, loop and reverse behaviour."
+P1 = "Speaker view, clicker input, back to the previous step's last frame, and rehearsal timing work, and a present-ready .scn plays without Python."
+P2 = "HTML export is self-contained and offline with the same step, loop and back behaviour."
 P3 = "PPTX export autoplays one video per step with notes and opens in PowerPoint and Keynote."
 P4 = "The CLI renders and exports decks and serves MCP."
 

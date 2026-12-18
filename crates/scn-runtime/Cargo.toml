@@ -1,0 +1,19 @@
+[package]
+name = "scn-runtime"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+hex.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde.workspace = true
+sha2.workspace = true
+scn-core.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[build-dependencies]
+sha2.workspace = true
+hex.workspace = true
