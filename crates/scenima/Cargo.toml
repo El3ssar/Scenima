@@ -7,7 +7,7 @@ edition.workspace = true
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
 scn-export = { path = "../scn-export" }
 gpui = { workspace = true }
-gpui_platform = { workspace = true }
+gpui_platform = { workspace = true, features = ["font-kit"] }
 scn-core = { path = "../scn-core" }
 async-channel = "2"
 anyhow = "1"
