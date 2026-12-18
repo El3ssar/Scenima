@@ -26,14 +26,11 @@ class Page(html.parser.HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.urls, self.scripts, self._script = [], [], None
-        self.preloads = []
 
     def handle_starttag(self, tag, attrs):
         for name, value in attrs:
             if name.lower() in URL_ATTRS:
                 self.urls.append((tag, name, value or ""))
-        if tag == "video":
-            self.preloads.append(dict(attrs).get("preload"))
         if tag == "script":
             self._script = (dict(attrs), [])
 
@@ -133,9 +130,6 @@ for i, ((slide, step), data) in enumerate(zip(steps, videos)):
     common.same_picture(last, common.image(frame), f"video {i}: last frame vs render_frame of {slide}.{step} "
                         "(videos are matched to steps in step-table order)", 4, 20)
 ok(f"{len(videos)} videos: H.264 1920x1080 30 fps, each ending on its step's frame")
-if len(page.preloads) != len(steps) or any(p != "auto" for p in page.preloads):
-    fail(f'every step needs one <video preload="auto"> (no flash between steps); found preload {page.preloads}')
-ok('every video has preload="auto"')
 
 code_types = (None, "", "text/javascript", "module")
 players = "\n".join(body for attrs, body in page.scripts if attrs.get("type") in code_types)

@@ -1,4 +1,4 @@
-# export: check_export.py against fakes/fake_export.py, which embeds the fake render tool's final clips (sourced by
+# export: check_export.py and check_preload.py against fakes/fake_export.py, which embeds the fake render tool's final clips (sourced by
 # negative_controls.sh).
 src="$tmp/ws-deck-src"
 mkdir -p "$src/slides"
@@ -8,7 +8,9 @@ export WS_DECK_SOURCE="$src" WS_WORK="$tmp/ws-work" \
        WS_RUNTIME="$py $here/fakes/fake_runtime.py" WS_RENDER="$py $here/fakes/fake_render.py" \
        WS_EXPORT="$py $here/fakes/fake_export.py"
 expect pass "export good" env FAKE_MODE=good $py "$here/check_export.py"
-for flaw in external missingvideo table untrusted preloadnone; do
+expect pass "preload good" env FAKE_MODE=good $py "$here/check_preload.py"
+expect fail "preload preloadnone" env FAKE_MODE=preloadnone $py "$here/check_preload.py"
+for flaw in external missingvideo table untrusted; do
     expect fail "export $flaw" env FAKE_MODE=$flaw $py "$here/check_export.py"
 done
 unset WS_DECK_SOURCE WS_WORK WS_RUNTIME WS_RENDER WS_EXPORT
