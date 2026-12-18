@@ -6,8 +6,18 @@ body {
     background: black;
 }
 
-video {
+canvas, video {
+    grid-area: 1 / 1;
     width: min(100vw, 100vh * 16 / 9);
     aspect-ratio: 16 / 9;
     object-fit: contain;
+}
+
+canvas {
+    background: black;
+    z-index: 1;
+}
+
+video.current {
+    z-index: 2;
 }

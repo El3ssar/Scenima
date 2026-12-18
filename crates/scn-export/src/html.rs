@@ -49,14 +49,15 @@ pub(crate) fn write(
 <meta charset="utf-8">
 <title>Scenima</title>
 <style>{}</style>
-<script type="application/json" id="scenima-deck">{table}</script>"#,
+<script type="application/json" id="scenima-deck">{table}</script>
+<canvas width="1920" height="1080"></canvas>"#,
         include_str!("player.css")
     )?;
     let mut videos = 0;
     for step in rendered.iter().flat_map(|slide| &slide.steps) {
         write!(
             out,
-            r#"<video hidden muted playsinline preload="none" src="data:video/mp4;base64,"#
+            r#"<video muted playsinline preload="auto" src="data:video/mp4;base64,"#
         )?;
         let mut encoder = EncoderWriter::new(&mut out, &BASE64_STANDARD);
         io::copy(&mut File::open(&step.clip)?, &mut encoder)?;
@@ -114,6 +115,11 @@ mod tests {
         let page = fs::read_to_string(&path).unwrap();
         assert_eq!(report.bytes, page.len() as u64);
         assert_eq!(report.videos, 2);
+        let tags: Vec<_> = page.split("<video ").skip(1).collect();
+        assert_eq!(tags.len(), report.videos);
+        for tag in tags {
+            assert!(tag.split_once('>').unwrap().0.contains(r#"preload="auto""#));
+        }
         assert!(!page.contains(title));
         assert!(!page.contains("secret"));
         let data = page.split_once(r#"id="scenima-deck">"#).unwrap().1;
