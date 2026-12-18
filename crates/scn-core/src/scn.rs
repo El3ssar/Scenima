@@ -1,10 +1,11 @@
-use crate::manifest::{check_ids, check_path, slide_classes};
+use crate::manifest::{VERSION, check_ids, check_path, slide_classes};
 use crate::{Error, Manifest, Result, Slide};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{Read, Write};
-use std::path::Path;
+use std::io::{self, Cursor, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tempfile::NamedTempFile;
 use uuid::Uuid;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter, write::FileOptions};
@@ -19,6 +20,45 @@ MUTED = "#8D99AE"
 BODY = "Avenir Next"
 "##;
 
+/// Source for a render keyed by its cache-relative name.
+#[derive(Debug)]
+pub enum RenderSource {
+    Stored,
+    File(PathBuf),
+}
+
+type RenderArchive = ZipArchive<Cursor<Arc<[u8]>>>;
+
+#[derive(Debug)]
+struct Renders {
+    indices: BTreeMap<String, usize>,
+    archive: RenderArchive,
+}
+
+fn check_render(name: &str) -> Result<()> {
+    fn key(s: &str) -> bool {
+        s.len() == 64
+            && s.bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+    }
+
+    let valid = match name.split_once('/') {
+        None => name
+            .strip_suffix(".json")
+            .or_else(|| name.strip_suffix(".png"))
+            .is_some_and(key),
+        Some((dir, file)) => {
+            dir.strip_suffix(".clips").is_some_and(key)
+                && (matches!(file, "opening.png" | "same_start.json")
+                    || file.strip_suffix(".mp4").is_some_and(key))
+        }
+    };
+    if !valid {
+        return Err(Error::Invalid(format!("unexpected render {name}")));
+    }
+    Ok(())
+}
+
 #[derive(Debug)]
 pub struct Deck {
     manifest: Manifest,
@@ -26,6 +66,7 @@ pub struct Deck {
     // Full archive paths, including code not referenced by the manifest.
     code: BTreeMap<String, Vec<u8>>,
     blobs: BTreeMap<String, Vec<u8>>,
+    renders: Option<Renders>,
 }
 
 fn digest(bytes: &[u8]) -> String {
@@ -54,11 +95,12 @@ impl Deck {
                 format: "scn".into(),
                 slides: Vec::new(),
                 title: title.into(),
-                version: 0,
+                version: VERSION,
             },
             theme: DEFAULT_THEME.into(),
             code: BTreeMap::new(),
             blobs: BTreeMap::new(),
+            renders: None,
         }
     }
 
@@ -148,12 +190,36 @@ impl Deck {
     }
 
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        let mut zip = ZipArchive::new(File::open(path)?)?;
+        let mut zip = ZipArchive::new(Cursor::new(fs::read(path)?))?;
+        let directory_start = if zip.is_empty() {
+            return Err(Error::Invalid("missing manifest.json".into()));
+        } else {
+            zip.by_index_raw(0)?.central_header_start()
+        };
+        let mut indices = BTreeMap::new();
+        let mut headers = Vec::new();
         let mut entries = BTreeMap::new();
         for i in 0..zip.len() {
             let mut entry = zip.by_index(i)?;
             let name = entry.name().to_owned();
             check_path(&name)?;
+            if let Some(render) = name.strip_prefix("renders/") {
+                check_render(render)?;
+                if entry.compression() != CompressionMethod::Stored
+                    || entry.compressed_size() != entry.size()
+                    || entry
+                        .data_start()
+                        .checked_add(entry.size())
+                        .is_none_or(|end| end > directory_start)
+                {
+                    return Err(Error::Invalid(format!("invalid stored entry {name}")));
+                }
+                if indices.insert(render.to_owned(), i).is_some() {
+                    return Err(Error::Invalid(format!("duplicate entry {name}")));
+                }
+                headers.push(entry.central_header_start() as usize);
+                continue;
+            }
             if entries.contains_key(&name) {
                 return Err(Error::Invalid(format!("duplicate entry {name}")));
             }
@@ -203,15 +269,68 @@ impl Deck {
                 return Err(Error::Invalid(format!("missing asset {logical}")));
             }
         }
+        let renders = if indices.is_empty() {
+            None
+        } else {
+            // zip 0.6 raw_copy_file rebuilds both headers without extras, but
+            // inherits the central directory timestamp and permissions. Normalize
+            // those fields in our private snapshot before zip parses it again.
+            // Zero external attributes select the writer's regular-file 0100644
+            // default (explicit unix_permissions would strip the file type).
+            let mut bytes = zip.into_inner().into_inner();
+            for offset in headers {
+                bytes[offset + 12..offset + 16].copy_from_slice(&[0, 0, 33, 0]); // DOS epoch
+                bytes[offset + 38..offset + 42].fill(0);
+            }
+            Some(Renders {
+                indices,
+                archive: ZipArchive::new(Cursor::new(Arc::from(bytes)))?,
+            })
+        };
         Ok(Self {
             manifest,
             theme,
             code,
             blobs,
+            renders,
         })
     }
 
+    /// Sorted cache-relative names, without the renders/ prefix.
+    pub fn render_names(&self) -> impl Iterator<Item = &str> {
+        self.renders
+            .iter()
+            .flat_map(|r| r.indices.keys().map(String::as_str))
+    }
+
+    pub fn read_render(&self, name: &str) -> Result<Vec<u8>> {
+        let (mut archive, index) = self.stored_render(name)?;
+        let mut bytes = Vec::new();
+        archive.by_index(index)?.read_to_end(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    fn stored_render(&self, name: &str) -> Result<(RenderArchive, usize)> {
+        let missing = || Error::Invalid(format!("missing render {name}"));
+        let renders = self.renders.as_ref().ok_or_else(missing)?;
+        let index = renders.indices.get(name).ok_or_else(missing)?;
+        Ok((renders.archive.clone(), *index))
+    }
+
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
+        let renders = self
+            .render_names()
+            .map(|name| (name.to_owned(), RenderSource::Stored))
+            .collect();
+        self.save_with_renders(path, &renders)
+    }
+
+    /// Save exactly the selected renders, leaving this deck's snapshot unchanged.
+    pub fn save_with_renders(
+        &self,
+        path: impl AsRef<Path>,
+        renders: &BTreeMap<String, RenderSource>,
+    ) -> Result<()> {
         let path = path.as_ref();
         let temp = NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
         let mut zip = ZipWriter::new(temp);
@@ -224,7 +343,9 @@ impl Deck {
             zip.write_all(bytes)?;
             Ok(())
         };
-        write("manifest.json", &serde_json::to_vec_pretty(&self.manifest)?)?;
+        let mut manifest = self.manifest.clone();
+        manifest.version = VERSION;
+        write("manifest.json", &serde_json::to_vec_pretty(&manifest)?)?;
         write("theme.toml", self.theme.as_bytes())?;
         write("editor.json", b"{}")?;
         for prefix in ["slides/", "lib/"] {
@@ -236,6 +357,22 @@ impl Deck {
         }
         for (hash, bytes) in &self.blobs {
             write(&format!("assets/{hash}"), bytes)?;
+        }
+        for (name, source) in renders {
+            check_render(name)?;
+            match source {
+                RenderSource::Stored => {
+                    let (mut archive, index) = self.stored_render(name)?;
+                    zip.raw_copy_file(archive.by_index_raw(index)?)?;
+                }
+                RenderSource::File(file) => {
+                    zip.start_file(
+                        format!("renders/{name}"),
+                        options.compression_method(CompressionMethod::Stored),
+                    )?;
+                    io::copy(&mut File::open(file)?, &mut zip)?;
+                }
+            }
         }
         zip.finish()?.persist(path).map_err(|e| e.error)?;
         Ok(())

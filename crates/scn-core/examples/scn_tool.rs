@@ -98,6 +98,7 @@ fn run(args: &[&str]) -> Result<Value> {
             Ok(json!({
                 "deck_id":m.deck_id,"title":m.title,"version":m.version,
                 "slides":m.slides,"lib":lib,"assets":m.assets,
+                "renders":deck.render_names().collect::<Vec<_>>(),
                 "theme":deck.theme(),"executable_hash":deck.executable_hash()
             }))
         }

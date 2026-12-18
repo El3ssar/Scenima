@@ -3,8 +3,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use uuid::Uuid;
 
+pub(crate) const VERSION: u64 = 1;
+
 // Field declaration order is the canonical JSON key order.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     pub assets: BTreeMap<String, String>,
@@ -56,7 +58,7 @@ impl Manifest {
             version: u64,
         }
         let header: Header = serde_json::from_slice(bytes)?;
-        if header.version > 0 {
+        if header.version > VERSION {
             return Err(Error::Newer(header.version));
         }
         let manifest: Self = serde_json::from_slice(bytes)?;
