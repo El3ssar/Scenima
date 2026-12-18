@@ -5280,6 +5280,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "scn-media"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ffmpeg-next",
+ "image",
+ "objc2 0.6.5",
+ "objc2-av-foundation",
+ "objc2-core-media",
+ "objc2-core-video",
+ "objc2-foundation 0.3.2",
+ "pico-args",
+ "scn-core",
+ "scn-runtime",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "scn-runtime"
 version = "0.1.0"
 dependencies = [

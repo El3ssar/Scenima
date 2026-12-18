@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/scn-core", "crates/scn-runtime", "crates/scenima", "spikes/reader", "spikes/worker", "spikes/decode", "spikes/editor"]
+members = ["crates/scn-core", "crates/scn-runtime", "crates/scn-media", "crates/scenima", "spikes/reader", "spikes/worker", "spikes/decode", "spikes/editor"]
 resolver = "3"
 
 [workspace.package]
