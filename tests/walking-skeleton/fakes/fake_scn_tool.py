@@ -1,7 +1,7 @@
 """A stand-in for scn_tool (README ".scn v0"), for the negative controls. FAKE_MODE picks a flaw:
 good, order (manifest not first), dates (current time), stored (no deflate), accept (reads anything),
 exechash (theme counted as executable), extract (assets not materialised), newid (build forgets the deck id),
-trust (trust store left empty), json (unsorted manifest keys)."""
+trust (trust store left empty), json (unsorted manifest keys), editnewid (edits give the deck a new id)."""
 import hashlib
 import io
 import json
@@ -168,6 +168,8 @@ def main(argv):
         build(pos[0], pos[1], opt.get("title"))
     elif cmd == "import-slide":
         d = Deck.open(pos[0])
+        if MODE == "editnewid":
+            d.deck_id = str(uuid.uuid4())
         added = d.import_slide(pathlib.Path(pos[1]).name, pathlib.Path(pos[1]).read_bytes())
         d.save(pos[0])
         out({"added": added})

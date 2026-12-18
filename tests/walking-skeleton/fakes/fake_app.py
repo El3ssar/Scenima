@@ -3,7 +3,8 @@ controls. Decks go through the scn_tool fake (WS_SCN_TOOL), steps through the ru
 frames through the render tool (WS_RENDER); the trust store is HOME/trust.json as fake_scn_tool writes it. Actions run
 at once (sleep_ms lets a playing clip end instead of sleeping). FAKE_MODE picks a flaw: good, trustall (an
 untrusted deck opens trusted and starts a worker), windowed (present_started fullscreen false), backplays (left
-enters the previous step playing), noframe (no frame_shown)."""
+enters the previous step playing), noframe (no frame_shown), idonly (trusts a known deck id whatever its code),
+installs (calls uv and makes HOME/runtime for an untrusted deck)."""
 import json
 import os
 import pathlib

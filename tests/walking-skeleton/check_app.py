@@ -194,6 +194,10 @@ shutil.copyfile(deck, changed)
 extra = tmp / "ws_untrusted.py"
 extra.write_text("VALUE = 1  # changed outside the app\n")
 common.tool(common.SCN_TOOL, "set-lib", changed, "ws_untrusted.py", extra)
+changed_info = common.tool(common.SCN_TOOL, "info", changed)
+if changed_info.get("deck_id") != info["deck_id"] or changed_info.get("executable_hash") == info["executable_hash"]:
+    fail(f"changed deck: expected the same deck id with a new executable hash, got {changed_info.get('deck_id')} "
+         f"{changed_info.get('executable_hash')} (was {info['deck_id']} {info['executable_hash']})")
 # Independent of the app's own events: a fresh home with no runtime, and a uv that records any call. Opening an
 # untrusted deck must not install a runtime, start Python or render anything.
 bare = tmp / "untrusted-home"
@@ -213,10 +217,12 @@ touched = sorted(p.name for p in bare.iterdir() if p.name in ("runtime", "cache"
 if touched:
     fail(f"changed deck: the app made {touched} in its home; an untrusted deck needs neither")
 opened = only(events, "deck_opened", "changed deck")
+if opened[0].get("deck_id") != info["deck_id"]:
+    fail(f"changed deck: deck_opened reports {opened[0].get('deck_id')}, expected {info['deck_id']}")
 if opened[0].get("trusted") is not False:
     fail(f"changed deck: code changed outside the app must open untrusted: {opened[0]}")
 notice = only(events, "untrusted_notice", "changed deck")
-if notice[0].get("deck_id") not in (None, info["deck_id"]):
+if notice[0].get("deck_id") != info["deck_id"]:
     fail(f"changed deck: untrusted_notice for {notice[0].get('deck_id')}, expected {info['deck_id']}")
 only(events, "present_refused", "changed deck")
 for kind in ("worker_started", "frame_shown", "present_started", "step_shown"):

@@ -358,7 +358,9 @@ try:
         fail(f"after importing gamma.py, info slides {i4.get('slides')}")
     if check_hash(i4, e4, "second import-slide") == h2:
         fail("importing a second slide file did not change the executable hash")
-    ok("create gives an empty deck; import-slide adds alpha and alpha_2; the executable hash changes on "
+    if i4.get("deck_id") != created.get("deck_id"):
+        fail(f"import-slide, set-lib and add-asset changed the deck id: {created.get('deck_id')} -> {i4.get('deck_id')}")
+    ok("create gives an empty deck; import-slide adds alpha and alpha_2; edits keep the deck id; the executable hash changes on "
        "import-slide and set-lib, not on add-asset")
 
     # trust ───────────────────────────────────────────────────────────────────────────────────────────────

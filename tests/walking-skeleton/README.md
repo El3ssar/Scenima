@@ -55,7 +55,8 @@ scn_tool trust DECK.scn --home HOME               {"deck_id", "executable_hash"}
 
 `build` takes the slide id from the file name and the class from the file's first top-level `class X(Slide)`; a
 file with several slide classes gives ids `FILE_2`, `FILE_3`, … for the later ones. `build` keeps the deck id of an
-existing OUT.scn, so rebuilding an edited source is the same deck.
+existing OUT.scn, so rebuilding an edited source is the same deck. `import-slide`, `set-lib`, `add-asset` and
+`resave` keep the deck id too: only `create` and a `build` to a new path make one.
 
 ## Runtime and workers (W2)
 
