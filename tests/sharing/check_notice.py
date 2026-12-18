@@ -45,6 +45,7 @@ with common.screen():
         {"open": str(deck)},
         {"wait_for": "deck_ready", "timeout_ms": LONG},
         {"present": display}, {"wait_for": "present_started", "timeout_ms": 60000},
+        {"wait_for": "step_shown", "timeout_ms": 60000},
         {"key": "escape"}, {"wait_for": "present_ended", "timeout_ms": 60000},
         {"dismiss_notice": True}, {"wait_for": "notice_dismissed", "timeout_ms": 10000},
         {"quit": True}], home, folder=tmp)
