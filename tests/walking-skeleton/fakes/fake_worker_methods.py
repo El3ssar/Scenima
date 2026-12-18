@@ -147,16 +147,17 @@ def render_frame(deck_dir, slide_id, which, out):
     return {"png": str(out), "width": W, "height": H, "objects": objects}
 
 
+def opening_path(cls):
+    """The slide's opening picture: the first step's clip starts on it."""
+    sp = spec(cls)
+    return picture((sp["first"], sp["box"])) if sp["first"] else frame_path(cls, 0)
+
+
 def clip_path(cls, k, quality):
     """Step k's clip: from the previous step's frame (or the slide's first frame) to step k's frame."""
     sp = spec(cls)
     n = sp["frames"][k]
-    if k > 0:
-        a = frame_path(cls, k - 1)
-    elif sp["first"]:
-        a = picture((sp["first"], sp["box"]))
-    else:
-        a = frame_path(cls, k)
+    a = frame_path(cls, k - 1) if k > 0 else opening_path(cls)
     b = frame_path(cls, k)
     size = (960, 540) if quality == "draft" and MODE != "draft" else (W, H)
     pix = "yuv444p" if MODE == "pixfmt" else "yuv420p"
@@ -192,7 +193,9 @@ def render_clips(deck_dir, slide_id, quality, out_dir):
         dest = out_dir / f"{slide_id}.{st['name']}.mp4"
         shutil.copyfile(src, dest)
         clips.append({"step": st["name"], "file": str(dest), "frames": n, "seconds": round(n / 30, 4)})
-    return {"clips": clips}
+    opening = out_dir / "opening.png"
+    shutil.copyfile(opening_path(cls), opening)
+    return {"clips": clips, "opening": str(opening)}
 
 
 def call(method, params):

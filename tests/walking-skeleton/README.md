@@ -67,6 +67,12 @@ installed into it: the app embeds the three runtime files and the package's sour
 workers with `PYTHONPATH=HOME/runtime/VERSION/src`. HOME is `SCENIMA_HOME` or the OS app-data folder; VERSION is
 the first 16 hex digits of the SHA-256 of everything it embeds. `uv` is `SCENIMA_UV` or the first `uv` on `PATH`.
 
+Workers get the user's login `PATH`, so an app opened from Finder or the Dock (whose `PATH` is only
+`/usr/bin:/bin:/usr/sbin:/sbin`) still finds `latex`, `dvisvgm` and the rest. The runtime runs
+`"$SHELL" -l -c 'printf %s "$PATH"'` at most once per process, with a 5 s timeout, and starts workers with that
+`PATH` followed by the inherited `PATH`'s entries not already in it. When `SHELL` is unset, or the shell fails, times
+out or prints nothing, workers get the inherited `PATH`. This holds for the app and for `scenima export`.
+
 Workers run `python -m scenima.worker` from that environment and speak JSON-RPC 2.0, one message per line on
 stdin and stdout. Every worker answers:
 
@@ -79,9 +85,10 @@ stdin and stdout. Every worker answers:
 | `shutdown` | – | `{}`, then the worker exits |
 | `deck.load` | `{"dir"}` | `{"slides": [{"id", "class", "title", "steps": [STEP...], "notes": {STEP_NAME: TEXT}}...]}` |
 | `render_frame` | `{"dir", "slide", "step", "out"}` | `{"png", "width": 1920, "height": 1080, "objects": [{"name", "visible", "x", "y", "w", "h"}...]}` |
-| `render_clips` | `{"dir", "slide", "quality": "draft"\|"final", "out_dir"}` | `{"clips": [{"step", "file", "frames", "seconds"}...]}` |
+| `render_clips` | `{"dir", "slide", "quality": "draft"\|"final", "out_dir"}` | `{"clips": [{"step", "file", "frames", "seconds"}...], "opening": PNG}` |
 
-`STEP` is `{"name", "seconds", "autoplay", "loop", "transition", "transition_seconds", "animated"}`; the first step
+`opening` is a PNG in `out_dir` of the first step's clip's first frame (the slide's opening picture), at the clips'
+size. `STEP` is `{"name", "seconds", "autoplay", "loop", "transition", "transition_seconds", "animated"}`; the first step
 is named `start`, and `transition` is `null` for a cut. Steps are addressed by index (0 is `start`) in
 `render_frame`, `render --visible`, the automation's `select` and `frame_shown`; events that report a presenting
 state (the player's events, `step_shown`) give the step's name. Object bounds are in px on the 1920 × 1080 frame, `x, y` the top-left
@@ -117,14 +124,25 @@ animated has a clip of its transition, or of one frame. "Back" needs no clip: it
 previous step.
 
 Renders are cached by the SHA-256 of the slide's id and code, every `lib/` file, every asset, the theme, the
-runtime VERSION, the kind (frame or clips), the step and the quality.
+runtime VERSION, the kind (frame or clips), the step and the quality. A slide's step descriptions (`deck.load`'s
+`title` and `steps` for that slide) are cached under the same key with kind `steps`, so a deck whose renders are all
+cached needs no worker: the renderer starts one only for a job that is not cached.
+
+Two pictures are **the same** when no 80 × 80 px tile of the 1920 × 1080 frame (tiles from the top-left corner) has a
+mean absolute RGB difference above 2 (on 0–255). A whole-frame mean would not do: the ported zero_input slide's
+opening and held pictures differ by about 1.5 over the frame, and by about 50 in their worst tile. When it renders every slide (no `--slide`), the renderer reports for each slide `back_to_opening`: true when
+the slide's opening picture (`render_clips`' `opening`) differs from its first step's frame and, unless it is the
+first slide, from the previous slide's last step frame (manifest order). It is cached with the slide's clips.
 
 `render` (`cargo run -p scn-runtime --example render --`):
 
 ```
 render --home H --cache C DECK.scn [--slide ID] [--quality draft|final] [--visible ID:STEP]
-  {"slides": [{"id", "steps": [{"name", "frame", "clip", "frame_cached", "clip_cached"}...]}...], "order": [JOB...], "ms"}
+  {"slides": [{"id", "back_to_opening", "steps": [{"name", "frame", "clip", "frame_cached", "clip_cached"}...]}...],
+   "order": [JOB...], "ms"}
 ```
+
+`back_to_opening` is present (true or false) on every slide when no `--slide` is given.
 
 `order` lists the jobs in the order they finished (`"frame ID STEP"`, `"clips ID"`); with `--visible`, that frame
 finishes first.
@@ -137,11 +155,14 @@ Slides play in manifest order. The state is (slide, step, phase), phase `first`,
 - **Clip ends:** `playing` becomes `held` (its clip's last frame).
 - **Next:** `first` → `playing`; `playing` → `held` (jump to the end); `held` → enter the next step, or the next
   slide's `start`; on the last step of the last slide nothing changes.
-- **Back:** the previous step, `held`; from a `start`, the previous slide's last step, `held`; on the first step of
-  the first slide nothing changes.
+- **Back:** from a later step, the previous step, `held`. From a `start` that is `playing` or `held`, on a slide
+  with `back_to_opening`: the same `start`, `first` (its opening picture). Otherwise from a `start`: the previous
+  slide's last step, `held`; on the first slide nothing changes. So Back shows a slide's opening picture only when it
+  looks different from what was on screen before and after it, and never takes a press that changes nothing.
 - Presenting begins by entering the first slide's `start`. Keys: Space and → next, ← back, Esc leaves.
 
-`model.py` here is this rule set in Python; the checks compare against it.
+`model.py` here is this rule set in Python; the checks compare against it. A slide without `back_to_opening`
+counts as false there.
 
 `player` (`cargo run -p scn-media --example player --`):
 
@@ -165,6 +186,7 @@ exits. Actions: `{"new_deck": PATH, "title": T}`, `{"import_slide": PY}`, `{"ope
 ```
 {"event": "deck_opened", "deck_id", "trusted", "slides": [ID...]}
 {"event": "worker_started", "pid"}
+{"event": "deck_ready"}                       every render of the open deck (final clips, frames, step descriptions) is available
 {"event": "frame_shown", "slide", "step", "png"}                    the canvas shows this rendered frame (step: index)
 {"event": "untrusted_notice", "deck_id"}                                         the canvas says the deck can't run code
 {"event": "present_started", "display", "fullscreen", "width", "height"}
@@ -178,20 +200,25 @@ exits. Actions: `{"new_deck": PATH, "title": T}`, `{"import_slide": PY}`, `{"ope
 created in the app (`new_deck`, then any `import_slide`) is recorded with its deck id and executable hash. A deck
 whose id and hash are not in the store opens view-only: no worker starts, and the canvas shows the notice. The app
 installs the runtime only when it first needs a worker for a trusted deck, so an untrusted deck leaves the home
-without `runtime/` or `cache/` and never calls `uv`.
+without `runtime/` or `cache/` and never calls `uv`. The cache is `HOME/cache`.
+
+Opening a trusted deck whose renders are all cached starts no worker: its frame shows and `deck_ready` follows within
+3 s of `deck_opened`, whatever the number of slides. The app presents with the same rules and `back_to_opening` facts
+as the player.
 
 The app draws its interface text (button labels, lists, notices). On macOS that needs gpui_platform's `font-kit`
 feature, without which GPUI renders no text at all; the fonts check requires `cargo tree -p scenima -e features`
 to show `gpui_platform_macos feature "font-kit"`.
 
-Not checked automatically (owner checks): playback smoothness, full screen on an external display, and the exported
-HTML playing in Safari and Chrome; the export check inspects the file's structure and videos only.
+Not checked automatically (owner checks): playback smoothness, full screen on an external display, the app opened
+from Finder rendering a deck with LaTeX, and the exported HTML playing in Safari and Chrome (including Back to a
+slide's opening picture); the export check inspects the file's structure and videos only.
 
 ## HTML export (W4)
 
 `scenima export DECK.scn --html OUT.html [--home H]` writes one self-contained HTML file: every step's final clip as
 a `data:video/mp4;base64,` source (in step-table order: slides, then their steps), the step table as JSON in `<script type="application/json" id="scenima-deck">`
-(`{"title", "slides": [{"id", "title", "steps": [STEP...]}...]}`), and a player with the presenting rules above
+(`{"title", "slides": [{"id", "title", "back_to_opening", "steps": [STEP...]}...]}`), and a player with the presenting rules above
 (Space and → next, ← back, autoplay, held last frames, full screen with F). No other file, URL or network request.
 It prints `{"path", "bytes", "videos"}`. An untrusted deck is refused with a non-zero exit.
 

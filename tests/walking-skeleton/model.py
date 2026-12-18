@@ -2,7 +2,8 @@
 
 
 class Presenter:
-    """slides: [{"id", "steps": [{"name", "autoplay", "animated", ...}]}] in manifest order."""
+    """slides: [{"id", "steps": [{"name", "autoplay", "animated", ...}], "back_to_opening"?}] in manifest order;
+    a slide without back_to_opening counts as false."""
 
     def __init__(self, slides):
         self.slides = [s for s in slides if s["steps"]]
@@ -39,6 +40,8 @@ class Presenter:
         elif key == "back":
             if self.k > 0:
                 self.s, self.k, self.phase = self.s, self.k - 1, "held"
+            elif self.phase != "first" and self.slides[self.s].get("back_to_opening"):
+                self.phase = "first"             # the slide's opening picture differs from what surrounds it
             elif self.s > 0:
                 self.s = self.s - 1
                 self.k, self.phase = len(self.slides[self.s]["steps"]) - 1, "held"

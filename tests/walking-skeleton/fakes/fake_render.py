@@ -2,7 +2,7 @@
 keys a real content-hash cache in --cache, and makes frames and clips with fake_worker_methods (no Manim).
 A slide whose code contains 'raise' fails. FAKE_MODE picks a flaw: good, nocache (never cached), overinvalidate
 (a slide's key covers every slide's code), underinvalidate (lib files left out of the keys), nopriority (--visible
-ignored), failcache (a failing slide still leaves a cache file)."""
+ignored), failcache (a failing slide still leaves a cache file), renderwrongopening (back_to_opening inverted)."""
 import hashlib
 import json
 import os
@@ -32,6 +32,20 @@ def digest(*parts):
         b = p if isinstance(p, bytes) else str(p).encode()
         h.update(len(b).to_bytes(8, "little") + b)
     return h.hexdigest()
+
+
+def same(a, b):
+    """README "Rendering": no 80 px tile with a mean absolute RGB difference above 2."""
+    import numpy as np
+    from PIL import Image
+    with Image.open(a) as ia, Image.open(b) as ib:
+        x = np.asarray(ia.convert("RGB"), dtype=np.float32)
+        y = np.asarray(ib.convert("RGB"), dtype=np.float32)
+    if x.shape != y.shape:
+        return False
+    d = np.abs(x - y).mean(axis=2)
+    h, w = d.shape
+    return max(float(d[i:i + 80, j:j + 80].mean()) for i in range(0, h, 80) for j in range(0, w, 80)) <= 2
 
 
 def atomic_copy(src, dest):
@@ -106,6 +120,12 @@ def main(argv):
                     st.update(clip=str(dest), clip_cached=hit)
                 order.append(f"clips {s['id']}")
     out = [{"id": s["id"], "steps": s["steps"]} for s in slides]
+    if "slide" not in opt:                                # README "Rendering": back_to_opening on full renders
+        for n, (s, o) in enumerate(zip(slides, out)):
+            opening, first = worker.opening_path(s["class"]), worker.frame_path(s["class"], 0)
+            before = None if n == 0 else worker.frame_path(slides[n - 1]["class"], len(slides[n - 1]["steps"]) - 1)
+            fact = not same(opening, first) and (before is None or not same(opening, before))
+            o["back_to_opening"] = fact != (MODE == "renderwrongopening")
     print(json.dumps({"slides": out, "order": order, "ms": int((time.monotonic() - start) * 1000)}))
 
 

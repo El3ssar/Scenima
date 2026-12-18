@@ -58,6 +58,7 @@ def same_step(event_step, index, name):
 OUT.mkdir(parents=True, exist_ok=True)
 HOME.mkdir(parents=True, exist_ok=True)
 (HOME / "trust.json").unlink(missing_ok=True)
+shutil.rmtree(HOME / "cache", ignore_errors=True)   # cold renders: a fully cached deck needs no worker (check_cached.py)
 
 # (a) a new deck made in the app is trusted, starts a worker and renders its slide.
 tmp = common.tempdir("app")
@@ -158,11 +159,22 @@ ok(f"present: full screen on display {display['id']} ({display['width']}x{displa
 model_keys = ["wait"]
 for k in keys:
     model_keys += ["back" if k == "left" else "next", "wait"]
-want = model.expected(slides, model_keys)
-want_groups = []                                  # (slide, step, the key that entered it)
-for e in want:
-    if not want_groups or want_groups[-1][:2] != (e["slide"], e["step"]):
-        want_groups.append((e["slide"], e["step"], e["key"]))
+
+
+def groups_of(want):
+    out = []                                      # (slide, step, the key that entered it)
+    for e in want:
+        if not out or out[-1][:2] != (e["slide"], e["step"]):
+            out.append((e["slide"], e["step"], e["key"]))
+    return out
+
+
+# Back from zero_input's start may show its opening picture first (README "Presenting", back_to_opening; check_back.py
+# verifies the fact itself): accept either outcome here.
+variants = [(model.expected(slides, model_keys), False),
+            (model.expected([dict(s, back_to_opening=s["id"] == "zero_input") for s in slides], model_keys), True)]
+want, opening = variants[0]
+want_groups = groups_of(want)
 start = events.index(s0)
 ended = [i for i, e in enumerate(events) if e["event"] == "present_ended" and i > start]
 if not ended:
@@ -174,18 +186,23 @@ for e in shown:
         fail(f"present: step_shown with state {e.get('state')!r}")
     if not got_groups or got_groups[-1][:2] != (e.get("slide"), e.get("step")):
         got_groups.append((e.get("slide"), e.get("step"), e.get("state")))
-if [g[:2] for g in got_groups] != [g[:2] for g in want_groups]:
+backs = sum(1 for g in want_groups if g[2] == "back")
+if backs < 2:
+    fail("present: the key script did not go back twice on this deck")
+for candidate, with_opening in variants:
+    if [g[:2] for g in got_groups] == [g[:2] for g in groups_of(candidate)]:
+        want, opening = candidate, with_opening
+        want_groups = groups_of(candidate)
+        break
+else:
     fail(f"present: steps shown {[g[:2] for g in got_groups]}, "
          f"the presenting rules give {[g[:2] for g in want_groups]}")
 for (slide, step, state), (_, _, key) in zip(got_groups, want_groups):
     if key == "back" and state != "held":
         fail(f"present: left showed {slide}.{step} as {state}, expected the previous step held (its last frame)")
-backs = sum(1 for g in want_groups if g[2] == "back")
-if backs < 2:
-    fail("present: the key script did not go back twice on this deck")
 last = shown[-1]
-if last.get("state") != "held":
-    fail(f"present: the last step shown is {last}, expected held")
+if last.get("state") != want[-1]["state"]:
+    fail(f"present: the last step shown is {last}, the presenting rules give {want[-1]}")
 ok(f"present: {len(got_groups)} steps shown in the rules' order, left shows the previous step held, Esc ends")
 
 # (c) the same deck with its code changed elsewhere (not re-trusted) opens view-only.

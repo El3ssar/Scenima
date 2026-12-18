@@ -2,7 +2,7 @@
 runtime tool's deck.load and the final clips from the render tool (WS_RUNTIME, WS_RENDER: the fakes in the controls)
 and dumps the frame on screen with the ffmpeg CLI. FAKE_MODE picks a flaw: good, backplays (back enters the
 previous step playing), noautoplay (autoplay steps enter as first), pressplaying (next while playing enters the next
-step), wrongframe (held dumps the clip's first frame)."""
+step), wrongframe (held dumps the clip's first frame), playeroldback (Back ignores back_to_opening)."""
 import json
 import os
 import pathlib
@@ -59,6 +59,8 @@ def present(slides, keys):
             back = "playing" if MODE == "backplays" else "held"
             if k > 0:
                 k, phase = k - 1, back
+            elif phase != "first" and slides[s].get("back_to_opening") and MODE != "playeroldback":
+                phase = "first"
             elif s > 0:
                 s = s - 1
                 k, phase = len(slides[s]["steps"]) - 1, back
@@ -99,6 +101,8 @@ def main(argv):
         shutil.rmtree(folder, ignore_errors=True)
     rendered = tool("WS_RENDER", "--home", opt["home"], "--cache", opt["cache"], deck, "--quality", "final")
     clips = {(s["id"], st["name"]): st["clip"] for s in rendered["slides"] for st in s["steps"]}
+    facts = {s["id"]: s.get("back_to_opening", False) for s in rendered["slides"]}
+    slides = [dict(s, back_to_opening=facts.get(s["id"], False)) for s in slides]
     keys = [k for k in opt["keys"].split(",") if k]
     dump.mkdir(parents=True, exist_ok=True)
     events, made = [], {}

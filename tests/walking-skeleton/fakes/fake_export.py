@@ -2,7 +2,10 @@
 controls. The step table comes from the runtime tool's deck.load (WS_RUNTIME), the videos from the render tool's
 final clips (WS_RENDER), the trust store is HOME/trust.json as fake_scn_tool writes it. FAKE_MODE picks a flaw:
 good, external (a script loaded from https://), missingvideo (one step has no video), table (the step table lacks
-autoplay), untrusted (exports an untrusted deck), preloadnone (videos load only when shown)."""
+autoplay), untrusted (exports an untrusted deck), preloadnone (videos load only when shown), tablenoopening (the
+step table lacks back_to_opening), noshell (never asks the login shell for PATH: README "Runtime and workers").
+Like the real export it gives its tools the login PATH: `"$SHELL" -l -c 'printf %s "$PATH"'` first, then the
+inherited entries."""
 import base64
 import json
 import os
@@ -59,6 +62,24 @@ def tool(env_name, *args):
     return json.loads(proc.stdout)
 
 
+def login_path():
+    """README "Runtime and workers": the login shell's PATH, then the inherited entries not already in it."""
+    inherited = os.environ.get("PATH", "")
+    shell = os.environ.get("SHELL")
+    if not shell or MODE == "noshell":
+        return inherited
+    try:
+        proc = subprocess.run([shell, "-l", "-c", 'printf %s "$PATH"'], capture_output=True, text=True, timeout=5,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return inherited
+    login = proc.stdout.strip() if proc.returncode == 0 else ""
+    if not login:
+        return inherited
+    parts = login.split(":")
+    return ":".join(parts + [p for p in inherited.split(":") if p and p not in parts])
+
+
 def main(argv):
     opt, pos, i = {}, [], 0
     while i < len(argv):
@@ -68,6 +89,7 @@ def main(argv):
         else:
             pos.append(argv[i])
             i += 1
+    os.environ["PATH"] = login_path()
     deck, out = pos[0], pathlib.Path(opt["html"])
     home = pathlib.Path(opt.get("home") or os.environ["SCENIMA_HOME"])
     info = tool("WS_SCN_TOOL", "info", deck)
@@ -83,8 +105,10 @@ def main(argv):
         shutil.rmtree(folder, ignore_errors=True)
     rendered = tool("WS_RENDER", "--home", home, "--cache", home / "cache-export", deck, "--quality", "final")
     clips = {(s["id"], st["name"]): st["clip"] for s in rendered["slides"] for st in s["steps"]}
+    facts = {s["id"]: s.get("back_to_opening", False) for s in rendered["slides"]}
     table = {"title": info["title"], "slides": [
         {"id": s["id"], "title": s.get("title", ""),
+         **({} if MODE == "tablenoopening" else {"back_to_opening": facts.get(s["id"], False)}),
          "steps": [{k: v for k, v in st.items() if not (MODE == "table" and k == "autoplay")} for st in s["steps"]]}
         for s in slides]}
     videos = []

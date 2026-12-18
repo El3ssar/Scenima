@@ -22,7 +22,7 @@ expect() {  # expect pass|fail NAME COMMAND...
     echo "ok: $name: $got as expected ($(tail -1 "$tmp/out" | cut -c1-110))"
 }
 
-for block in format runtime language render player app export cleanup linear; do
+for block in ${WS_BLOCKS:-format runtime language render player app export back cleanup linear}; do
     . "$here/negative/$block.sh"
 done
 echo "all negative controls behave"

@@ -4,7 +4,10 @@ frames through the render tool (WS_RENDER); the trust store is HOME/trust.json a
 at once (sleep_ms lets a playing clip end instead of sleeping). FAKE_MODE picks a flaw: good, trustall (an
 untrusted deck opens trusted and starts a worker), windowed (present_started fullscreen false), backplays (left
 enters the previous step playing), noframe (no frame_shown), idonly (trusts a known deck id whatever its code),
-installs (calls uv and makes HOME/runtime for an untrusted deck)."""
+installs (calls uv and makes HOME/runtime for an untrusted deck), coldopen (starts a worker even when every render
+is cached), noready (never says deck_ready), appoldback (Back ignores back_to_opening). Opening a trusted deck
+renders it at final quality into HOME/cache, starts a worker only if something was not cached, shows the first
+slide's frame and says deck_ready."""
 import json
 import os
 import pathlib
@@ -44,6 +47,7 @@ class App:
         self.emitted = set()
         self.slides = None
         self.presenting = None
+        self.facts = {}
 
     def emit(self, event, **fields):
         self.emitted.add(event)
@@ -79,6 +83,21 @@ class App:
             finally:
                 shutil.rmtree(folder, ignore_errors=True)
         return self.slides
+
+    def ready(self):
+        """Render the open deck at final quality; a worker starts only for what is not cached (README)."""
+        rendered = tool("WS_RENDER", "--home", self.home, "--cache", self.home / "cache", self.deck,
+                        "--quality", "final")
+        cached = all(st["frame_cached"] and st["clip_cached"] for s in rendered["slides"] for st in s["steps"])
+        if not cached or MODE == "coldopen":
+            self.start_worker()
+        self.facts = {s["id"]: s.get("back_to_opening", False) for s in rendered["slides"]}
+        first = rendered["slides"][0]
+        if MODE != "noframe":
+            self.emit("frame_shown", slide=first["id"], step=0,
+                      png=str(self.drawn(first["steps"][0]["frame"], first["id"])))
+        if MODE != "noready":
+            self.emit("deck_ready")
 
     def start_worker(self):
         if not self.worker:
@@ -145,6 +164,8 @@ class App:
             back = "playing" if MODE == "backplays" else "held"
             if k > 0:
                 k, phase = k - 1, back
+            elif phase != "first" and self.facts.get(slides[s]["id"]) and MODE != "appoldback":
+                phase = "first"
             elif s > 0:
                 s = s - 1
                 k, phase = len(slides[s]["steps"]) - 1, back
@@ -175,7 +196,7 @@ class App:
                 (self.home / "runtime").mkdir(parents=True, exist_ok=True)
             self.opened(info, known or MODE == "trustall")
             if self.trusted:
-                self.start_worker()
+                self.ready()
         elif "select" in action:
             self.select(*action["select"])
         elif "present" in action:

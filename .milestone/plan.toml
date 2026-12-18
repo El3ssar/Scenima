@@ -3,7 +3,8 @@ id = "walking-skeleton"
 # Python package starts as a port of the deck's deck/ package (only what these slides use, no Keynote/AppleScript);
 # a .scn holds the deck's own Python modules under lib/; users never see a .scn's insides and there is no pack CLI
 # (tests build decks with the scn-core example scn_tool; the only user CLI is export); system uv; per-step clips at
-# 1080p30 with a content-hash cache; back shows the previous step's last frame (no reversed clips); full screen on a
+# 1080p30 with a content-hash cache; back shows the previous step's last frame (no reversed clips; revision 2: from a
+# slide's start, its opening picture first when that looks different); full screen on a
 # chosen display, Space/right next, left back, Esc leaves, no presenter view; trust stub = decks created here only;
 # one self-contained HTML file; macOS target, Linux builds and passes CI; crates scn-core, scn-runtime, scn-media,
 # scn-export, scenima; the spikes are deleted in the last task.
@@ -11,7 +12,7 @@ id = "walking-skeleton"
 # Coder: tools/foreman/codex-coder.sh. Its sandbox cannot open windows or use AVFoundation; the lead runs those
 # checks outside it and relays the measured output (as in risk-spikes).
 goal = "Open a .scn with one code slide, render it, see it, present it and export it to HTML."
-acceptance = ["fmt", "clippy", "test", "format", "runtime", "language", "render", "player", "app", "export", "cleanup", "fonts", "preload", "linear", "negative"]
+acceptance = ["fmt", "clippy", "test", "format", "runtime", "language", "render", "player", "app", "export", "cleanup", "fonts", "preload", "path", "cached", "back", "linear", "negative"]
 protected = [
   "docs/design.md",
   "AGENTS.md",
@@ -29,12 +30,15 @@ protected = [
   "docs/spikes/s4-decode.md",
   "tests/walking-skeleton/README.md",
   "tests/walking-skeleton/check_app.py",
+  "tests/walking-skeleton/check_back.py",
+  "tests/walking-skeleton/check_cached.py",
   "tests/walking-skeleton/check_cleanup.py",
   "tests/walking-skeleton/check_export.py",
   "tests/walking-skeleton/check_fonts.py",
   "tests/walking-skeleton/check_format.py",
   "tests/walking-skeleton/check_language.py",
   "tests/walking-skeleton/check_linear.py",
+  "tests/walking-skeleton/check_path.py",
   "tests/walking-skeleton/check_player.py",
   "tests/walking-skeleton/check_preload.py",
   "tests/walking-skeleton/check_render.py",
@@ -78,6 +82,7 @@ protected = [
   "tests/walking-skeleton/linear_issues.toml",
   "tests/walking-skeleton/model.py",
   "tests/walking-skeleton/negative/app.sh",
+  "tests/walking-skeleton/negative/back.sh",
   "tests/walking-skeleton/negative/cleanup.sh",
   "tests/walking-skeleton/negative/export.sh",
   "tests/walking-skeleton/negative/format.sh",
@@ -109,6 +114,9 @@ export = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_ex
 cleanup = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_cleanup.py"]
 fonts = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_fonts.py"]
 preload = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_preload.py"]
+path = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_path.py"]
+cached = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_cached.py"]
+back = ["sh", "tests/walking-skeleton/py.sh", "tests/walking-skeleton/check_back.py"]
 linear = ["sh", "tests/foundation/py.sh", "tests/walking-skeleton/check_linear.py"]
 negative = ["sh", "tests/walking-skeleton/negative_controls.sh"]
 
@@ -118,12 +126,15 @@ setup = ["sh", "tests/walking-skeleton/setup.sh"]
 inputs = [
   "tests/walking-skeleton/README.md",
   "tests/walking-skeleton/check_app.py",
+  "tests/walking-skeleton/check_back.py",
+  "tests/walking-skeleton/check_cached.py",
   "tests/walking-skeleton/check_cleanup.py",
   "tests/walking-skeleton/check_export.py",
   "tests/walking-skeleton/check_fonts.py",
   "tests/walking-skeleton/check_format.py",
   "tests/walking-skeleton/check_language.py",
   "tests/walking-skeleton/check_linear.py",
+  "tests/walking-skeleton/check_path.py",
   "tests/walking-skeleton/check_player.py",
   "tests/walking-skeleton/check_preload.py",
   "tests/walking-skeleton/check_render.py",
@@ -167,6 +178,7 @@ inputs = [
   "tests/walking-skeleton/linear_issues.toml",
   "tests/walking-skeleton/model.py",
   "tests/walking-skeleton/negative/app.sh",
+  "tests/walking-skeleton/negative/back.sh",
   "tests/walking-skeleton/negative/cleanup.sh",
   "tests/walking-skeleton/negative/export.sh",
   "tests/walking-skeleton/negative/format.sh",
@@ -475,6 +487,75 @@ owns = [
 ]
 context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_export.py", "tests/walking-skeleton/check_preload.py"]
 
+# Revision 2 (owner review of candidate 7172200, 2026-12-18): opened from Finder the app could not find latex (GUI apps
+# get a bare PATH); opening a fully cached deck took about 6 s (one full-deck deck.load before the first frame); Back
+# from a slide's start skipped its opening picture. Three repair tasks and three new checks (path, cached, back) with
+# negative controls. model.py gains back_to_opening (absent = the old rule); check_app starts from a cold cache and
+# accepts either Back outcome on zero_input, so the retained tasks' rechecks still pass; check_back holds the new rule.
+
+[[tasks]]
+id = "login-path"
+goal = """W3, W4: workers find the user's tools when the app is opened from Finder.
+Opened from Finder or the Dock, the app's PATH is /usr/bin:/bin:/usr/sbin:/sbin, so the worker fails with "[Errno 2] No such file or directory: 'latex'". Implement the README section "Runtime and workers" rule in crates/scn-runtime (a new module crates/scn-runtime/src/path.rs, used where workers are spawned): run `"$SHELL" -l -c 'printf %s "$PATH"'` at most once per process with a 5 s timeout, and start workers with that PATH followed by the inherited PATH's entries not already in it; when SHELL is unset or the shell fails, times out or prints nothing, use the inherited PATH. Unit-test the merge and the fallbacks (a stub shell script; no real login shell in tests). Change nothing else.
+Must pass fmt, clippy -D warnings, tests, the runtime check (tests/walking-skeleton/check_runtime.py), the export check (check_export.py) and the path check (check_path.py: a cold export of the ported deck with PATH=/usr/bin:/bin:/usr/sbin:/sbin and a logging stand-in login shell). Owner check (not automated): the app opened from Finder renders a deck with LaTeX."""
+checks = ["fmt", "clippy", "test", "runtime", "export", "path"]
+after = ["export-flicker"]
+owns = [
+  "crates/scn-runtime/src/lib.rs",
+  "crates/scn-runtime/src/path.rs",
+  "crates/scn-runtime/src/pool.rs",
+  "crates/scn-runtime/tests/pool.rs",
+]
+context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_path.py", "tests/walking-skeleton/check_runtime.py"]
+
+[[tasks]]
+id = "cached-open"
+goal = """W3: a deck whose renders are cached opens at once, with no worker.
+Opening the ported deck with everything cached takes about 6.4 s to the first frame, all of it in canvas::render's full-deck deck.load (it runs every slide's script before anything is shown), and it grows with the number of slides. Implement the README rules ("Rendering", "App automation"): cache each slide's step descriptions (deck.load's title and steps for that slide, kind "steps", same content-hash key as its renders; replace the step-names cache); the renderer starts its worker (and installs the runtime) only for a job that is not cached, so a fully cached deck needs no Python at all; the app takes its slides and steps from the renderer, not from its own deck.load, shows the visible frame as soon as it is available, and emits {"event": "deck_ready"} once every final render of the deck (frames, clips, step descriptions) is available. Keep the visible-step priority, the trust gating (an untrusted deck installs nothing and starts no worker) and "Step discovery alone must never create a cache entry" for a slide that fails.
+Must pass fmt, clippy -D warnings, tests, the render check (check_render.py), the app check (check_app.py) and the cached check (check_cached.py: the second open of the ported deck starts no worker and says deck_ready within 3 s of deck_opened)."""
+checks = ["fmt", "clippy", "test", "render", "app", "cached"]
+after = ["login-path"]
+owns = [
+  "crates/scn-runtime/src/render.rs",
+  "crates/scn-runtime/src/cache.rs",
+  "crates/scn-runtime/src/queue.rs",
+  "crates/scn-runtime/examples/render.rs",
+  "crates/scn-runtime/tests/render.rs",
+  "crates/scenima/src/app.rs",
+  "crates/scenima/src/canvas.rs",
+  "crates/scenima/src/present.rs",
+  "crates/scenima/src/automation.rs",
+]
+context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_cached.py", "tests/walking-skeleton/check_render.py", "tests/walking-skeleton/check_app.py"]
+
+[[tasks]]
+id = "back-opening"
+goal = """W3, W4: Back shows a slide's opening picture when it looks different.
+Today Back from a slide's start always goes to the previous slide's last step, so a slide whose opening picture differs from the previous slide's last picture never shows that opening again. Implement the README rules: render_clips also writes the slide's opening picture ("opening": the first step's clip's first frame, a PNG in out_dir; README "Runtime and workers"); the renderer computes back_to_opening per slide on full renders (README "Rendering": the opening differs from the start's frame and, unless first, from the previous slide's last step frame; "the same" is no 80 px tile with a mean absolute RGB difference above 2), caches it with the clips and reports it in the render tool's output; scn_media::StepPlayer takes it per slide and applies the new Back rule (README "Presenting": from a start that is playing or held on a slide with back_to_opening, the same start, first; otherwise as before), with unit tests; the player tool, the app's presenter and the HTML export use it, and the export's step table carries it per slide and its player.js applies the same rule (without bringing back any flash).
+Must pass fmt, clippy -D warnings, tests, and the language, render, player, app, export and back checks (check_back.py: the facts against the final clips, then the player tool, the step table and the app). Owner check (not automated): in Safari and Chrome, Back from zero_input shows its opening picture, then Optima's last step."""
+checks = ["fmt", "clippy", "test", "language", "render", "player", "app", "export", "back"]
+after = ["cached-open"]
+owns = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "python/scenima/scenima/clips.py",
+  "crates/scn-runtime/Cargo.toml",
+  "crates/scn-runtime/src/render.rs",
+  "crates/scn-runtime/src/cache.rs",
+  "crates/scn-runtime/examples/render.rs",
+  "crates/scn-runtime/tests/render.rs",
+  "crates/scn-media/src/player.rs",
+  "crates/scn-media/examples/player.rs",
+  "crates/scn-media/tests/player.rs",
+  "crates/scenima/src/app.rs",
+  "crates/scenima/src/present.rs",
+  "crates/scn-export/src/lib.rs",
+  "crates/scn-export/src/html.rs",
+  "crates/scn-export/src/player.js",
+  "crates/scn-export/tests/export.rs",
+]
+context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/model.py", "tests/walking-skeleton/check_back.py", "tests/walking-skeleton/check_player.py"]
+
 # risk-spikes landed (audited at 36b846d, in main's history): its findings, and the spike code the runtime, player and
 # app reuse (spikes/ stays until the cleanup task).
 [prerequisites]
@@ -489,12 +570,12 @@ tasks = ["runtime"]
 acceptance = ["runtime", "test", "negative"]
 
 [coverage.W3]
-tasks = ["language", "render", "player", "app", "cleanup", "app-text"]
-acceptance = ["language", "render", "player", "app", "cleanup", "fonts", "negative"]
+tasks = ["language", "render", "player", "app", "cleanup", "app-text", "login-path", "cached-open", "back-opening"]
+acceptance = ["language", "render", "player", "app", "cleanup", "fonts", "path", "cached", "back", "negative"]
 
 [coverage.W4]
-tasks = ["export", "export-flicker"]
-acceptance = ["export", "preload", "negative"]
+tasks = ["export", "export-flicker", "login-path", "back-opening"]
+acceptance = ["export", "preload", "path", "back", "negative"]
 
 [coverage.W5]
 tasks = ["format", "app"]
