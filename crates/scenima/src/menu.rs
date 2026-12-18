@@ -3,11 +3,12 @@ use anyhow::Result;
 use gpui::{App, Context, KeyBinding, Menu, MenuItem, PathPromptOptions, actions};
 use std::path::PathBuf;
 
-actions!(scenima, [NewDeck, Open, Import, Present, Quit]);
+actions!(scenima, [NewDeck, Open, Save, Import, Present, Quit]);
 pub fn init(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-n", NewDeck, None),
         KeyBinding::new("cmd-o", Open, None),
+        KeyBinding::new("cmd-s", Save, None),
         KeyBinding::new("cmd-enter", Present, None),
         KeyBinding::new("cmd-q", Quit, None),
     ]);
@@ -17,6 +18,7 @@ pub fn init(cx: &mut App) {
         Menu::new("File").items([
             MenuItem::action("New deck…", NewDeck),
             MenuItem::action("Open…", Open),
+            MenuItem::action("Save", Save),
             MenuItem::action("Import slide (.py)…", Import),
             MenuItem::separator(),
             MenuItem::action("Present", Present),

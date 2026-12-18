@@ -10,7 +10,7 @@ use scn_runtime::render::{Description, Report};
 use serde_json::json;
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
@@ -65,11 +65,25 @@ impl Editor {
 
     pub fn create(&mut self, path: PathBuf, title: String, cx: &mut Context<Self>) -> Result<()> {
         let deck = Deck::create(title);
-        deck.save(&path)?;
+        self.write_deck(&deck, &path)?;
         Self::remember(&deck);
         self.notice_visible = false;
         self.load(path, deck, None, cx);
         Ok(())
+    }
+
+    fn write_deck(&self, deck: &Deck, path: &Path) -> Result<()> {
+        let cache = known::home()?.join("cache");
+        let renders = scn_runtime::render::save_with_renders(deck, &cache, path)?;
+        self.events.emit(json!({
+            "event":"deck_saved", "path":path, "renders":renders.len()
+        }));
+        Ok(())
+    }
+
+    pub fn save(&self) -> Result<()> {
+        let path = self.path.as_deref().context("Open a deck first")?;
+        self.write_deck(&Deck::open(path)?, path)
     }
 
     fn remember(deck: &Deck) -> bool {
@@ -109,7 +123,7 @@ impl Editor {
         let mut deck = Deck::open(&path)?;
         let added = deck.import_slide(file)?;
         let id = added.first().context("No slide found")?.id.clone();
-        deck.save(&path)?;
+        self.write_deck(&deck, &path)?;
         self.load(path, deck, Some(id), cx);
         Ok(())
     }

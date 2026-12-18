@@ -40,17 +40,16 @@ pub fn export_html(source: &Path, output: &Path, home: &Path) -> Result<Report, 
         return Err(Error::SameFile);
     }
 
+    let cache = home.join("cache");
+    scn_runtime::render::restore_renders(&deck, &cache)?;
     let dir = tempfile::tempdir()?;
     deck.extract(dir.path())?;
     let options = Options {
         quality: Quality::Final,
         ..Options::default()
     };
-    let rendered = Renderer::new(home, home.join("cache"), Duration::from_secs(300)).render(
-        &deck,
-        dir.path(),
-        options,
-    )?;
+    let rendered =
+        Renderer::new(home, cache, Duration::from_secs(300)).render(&deck, dir.path(), options)?;
     let slides = serde_json::from_value(serde_json::to_value(&rendered.descriptions)?)?;
     html::write(output, &deck.manifest().title, slides, &rendered.slides)
 }

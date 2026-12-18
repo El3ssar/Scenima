@@ -35,12 +35,14 @@ pub fn player(report: &Report) -> Result<StepPlayer> {
 
 pub fn render(deck: Deck, visible: Visible, tx: &Sender<Result<Update>>) -> Result<()> {
     let home = known::home()?;
+    let cache = home.join("cache");
+    scn_runtime::render::restore_renders(&deck, &cache)?;
     let dir = tempfile::tempdir()?;
     deck.extract(dir.path())?;
     let send = |update| {
         let _ = tx.send_blocking(Ok(update));
     };
-    let mut renderer = Renderer::new(&home, home.join("cache"), Duration::from_secs(300))
+    let mut renderer = Renderer::new(&home, cache, Duration::from_secs(300))
         .on_installing(|| send(Update::Installing))
         .on_started(|pid| send(Update::Started(pid)));
     let mut last_visible = visible.lock().unwrap().clone();

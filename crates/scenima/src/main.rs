@@ -34,7 +34,16 @@ fn main() -> Result<()> {
             let sink = events.clone();
             let opening = cx.open_window(WindowOptions::default(), move |window, cx| {
                 window.set_window_title(scn_core::app_name());
-                cx.new(|cx| app::Editor::new(sink, window, cx))
+                let editor = cx.new(|cx| app::Editor::new(sink, window, cx));
+                let weak = editor.downgrade();
+                cx.on_action(move |_: &menu::Save, cx| {
+                    let _ = weak.update(cx, |editor, cx| {
+                        if let Err(error) = editor.save() {
+                            editor.fail(error, cx);
+                        }
+                    });
+                });
+                editor
             });
             cx.spawn(async move |cx| {
                 let handle = opening.await.unwrap_or_else(|e| automation::fatal(e));
