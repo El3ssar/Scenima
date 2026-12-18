@@ -3,6 +3,7 @@ renders"), so a deck saved on one Mac opens on another with an empty home and sh
 presents and exports HTML with no worker and no runtime. Stored renders of slides that changed are never used. Opens
 windows; the present step goes full screen on the first display."""
 import json
+import os
 import pathlib
 import sys
 import time
@@ -13,7 +14,9 @@ import common  # noqa: E402
 import model  # noqa: E402
 from common import fail, ok, only, none  # noqa: E402
 
-BUDGET = 3.0          # s from deck_opened to frame_shown and to deck_ready, on a home with nothing but the .scn
+# s from deck_opened to frame_shown and to deck_ready, on a home with nothing but the .scn. Only the negative
+# controls raise it: their Python fakes start several interpreters per open, which a loaded machine slows past 3 s.
+BUDGET = float(os.environ.get("SH_OPEN_BUDGET", "3.0"))
 EXPORT_BUDGET = 20.0  # s for the export from stored renders alone (it base64-encodes every clip)
 STORE_MS = 2000       # ms for a save whose renders are all cached
 
