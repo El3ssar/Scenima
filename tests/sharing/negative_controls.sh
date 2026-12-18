@@ -22,7 +22,7 @@ expect() {  # expect pass|fail NAME COMMAND...
     echo "ok: $name: $got as expected ($(tail -1 "$tmp/out" | cut -c1-110))"
 }
 
-blocks=${SH_BLOCKS:-format runtime language render player app export back tree notice stored ci}
+blocks=${SH_BLOCKS:-format runtime language render player app export back tree notice stored ci linear}
 for block in $blocks; do
     (
         tmp="$top/$block"

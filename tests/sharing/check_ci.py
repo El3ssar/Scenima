@@ -22,11 +22,15 @@ problems = []
 # ── path filters, by GitHub's rules ────────────────────────────────────────────────────────────────────────
 SKIP = [["docs/design.md"], ["README.md"], ["crates/scn-core/NOTES.md"], ["docs/spikes/s1-reader.md"],
         [".milestone/plan.toml", ".milestone/roadmap.toml"], ["tests/sharing/README.md"],
-        ["tests/sharing/check_app.py", "tests/sharing/fakes/fake_app.py"], ["CONTRIBUTING.md", "docs/design.md"]]
+        ["tests/sharing/check_app.py", "tests/sharing/fakes/fake_app.py"], ["CONTRIBUTING.md", "docs/design.md"],
+        ["tests/foundation/check_ci.py"], ["tests/risk-spikes/check_worker.py"],
+        ["tests/walking-skeleton/check_app.py", "tests/walking-skeleton/fakes/fake_app.py",
+         "tests/walking-skeleton/negative/app.sh", "tests/walking-skeleton/negative_controls.sh"]]
 RUN = [["crates/scn-core/src/lib.rs"], ["Cargo.lock"], ["Cargo.toml"], ["rust-toolchain.toml"],
        ["python/scenima/scenima/stage.py"], ["python/runtime/uv.lock"], ["examples/defense/slides/optima.py"],
        [".github/workflows/ci.yml"], ["tests/walking-skeleton/fixtures/hello.py"], ["docs/design.md", "crates/scenima/src/app.rs"],
-       ["crates/scn-export/src/player.js"]]
+       ["crates/scn-export/src/player.js"], ["tests/walking-skeleton/fixtures/reference/optima.rows1.png"],
+       ["tests/walking-skeleton/fixtures/format-deck/slides/alpha.py"]]
 
 
 def glob(pattern):

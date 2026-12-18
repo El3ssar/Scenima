@@ -73,6 +73,26 @@ for name in steps_json:
 ok(f"save: {len(stored)} renders stored uncompressed under their cache names, byte for byte "
    f"({sum(map(len, stored.values())) >> 10} KiB)")
 
+# New deck and Import slide save the same way: an import keeps every render already stored (the new slide has none
+# yet, its slide is never cached), and a new deck saves with none.
+grown = tmp / "grown.scn"
+grown.write_bytes(deck.read_bytes())
+fresh = tmp / "fresh.scn"
+events = common.automate("import-save", [{"open": str(grown)}, {"wait_for": "deck_ready", "timeout_ms": 60000},
+                                         {"import_slide": str(common.nonce_slide(tmp, "extra"))},
+                                         {"wait_for": "deck_saved", "timeout_ms": 60000},
+                                         {"new_deck": str(fresh), "title": "Fresh"},
+                                         {"wait_for": "deck_saved", "timeout_ms": 60000}, {"quit": True}],
+                         home, folder=tmp)
+saves = only(events, "deck_saved", "import and new deck")
+by_path = {pathlib.Path(str(e.get("path"))).resolve(): e.get("renders") for e in saves}
+if by_path.get(grown.resolve()) != len(stored) or renders_of(grown) != stored:
+    fail(f"Import slide saved {by_path.get(grown.resolve())} renders; expected the {len(stored)} already stored, "
+         "byte for byte")
+if by_path.get(fresh.resolve()) != 0 or renders_of(fresh):
+    fail(f"New deck saved {by_path.get(fresh.resolve())} renders; expected none")
+ok("Import slide and New deck save with the renders there are, and say deck_saved")
+
 # ── (b) another Mac: an empty home, a uv that must not run ──────────────────────────────────────────────────
 other = common.tempdir("stored-other") / "home"
 other.mkdir()

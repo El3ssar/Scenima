@@ -49,8 +49,12 @@ inputs are unchanged.
 - **Rust tests** may read only files under `crates/`, `python/` and `tests/walking-skeleton/fixtures/`. No task adds
   or removes a file under `crates/` or `python/` except the ones the plan names (the projections list exact files).
 - **Warm-up.** Before the first run on a machine, or after the runtime VERSION or `Cargo.lock` changes, run
-  `sh tests/sharing/warm.sh` (network): it builds the three Rust folders, installs the runtime in the shared home and
-  renders the ported deck there. Without it the first checks still pass, but slower than the timing below.
+  `sh tests/sharing/run.sh warm` (network; `check_warm.py`): it builds the three Rust folders, installs the runtime in
+  the shared home, renders the ported deck there and fills the negative controls' fake media. Without it the first
+  checks still pass, but slower than the timing below.
+- **Before open-decks.** The Rust sources of every projection already leave out `crates/scn-core/src/trust.rs`,
+  which open-decks deletes (a projection must list exactly the files of every tree it runs on). So a Rust check run on
+  a tree before open-decks fails to compile; no task before open-decks runs one (ci-filters runs only `ci`).
 
 `--check-timeout 600`: twice the five-minute target, so a cold build after a `Cargo.lock` change or a runtime VERSION
 change (one cold render per check that needs the ported deck) is not killed, while a hung check still stops long
@@ -82,8 +86,9 @@ A `.scn` is one zip file. Entries, in this order:
 - **Stored renders.** `NAME` is a file's path in the render cache (README "Rendering"): `KEY.json` (a slide's step
   descriptions), `KEY.png` (a frame), or `KEY.clips/FILE` with FILE `KEY.mp4` (a step's clip), `opening.png` or
   `same_start.json`; every KEY is 64 lowercase hex digits. They are not executable content and not part of the worker
-  folder. Saving copies them as bytes: a renders entry is never decompressed, re-encoded or rendered again for a save,
-  so saving stays fast; open-then-save keeps them byte for byte.
+  folder. Saving copies them as bytes: a renders entry is never decompressed, compressed, re-encoded or rendered again
+  for a save (its data bytes are copied and its CRC reused, under the normalised header above), so saving stays fast;
+  open-then-save keeps them byte for byte.
 - Reading accepts versions 0 (walking-skeleton files, which have no renders) and 1, and rejects, with a non-zero exit
   and a message: a missing or invalid manifest, a version above 1 ("newer format"), an entry outside the table above
   (including a `renders/` name of another form), a path with `..`, a leading `/` or a backslash, an asset whose bytes
@@ -388,6 +393,9 @@ the main load on the machine.
 
 ## Owner checks (not automated)
 
+- Before approval: create the four Linear issues (team SCE, milestone "sharing"), replace the `SCE-TBD-<task>`
+  placeholders in `linear_issues.toml` with their ids, commit, and run the design review again. Until then the
+  `linear` check fails by design.
 - The notice banner reads well in the app window, and Dismiss closes it (S3).
 - A deck saved here and copied to another Mac with an empty home presents at once (S2).
 - A docs-only pull request starts no CI run, and a CI run with a warm cargo cache finishes within 5 minutes (S1).
