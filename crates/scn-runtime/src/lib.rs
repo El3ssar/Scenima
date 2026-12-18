@@ -2,6 +2,7 @@
 mod cache;
 mod error;
 mod install;
+mod path;
 mod pool;
 mod queue;
 pub mod render;

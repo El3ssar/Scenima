@@ -2,7 +2,7 @@ use crate::Error;
 use std::{
     env, fs,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
 };
 
 include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
@@ -67,7 +67,7 @@ pub fn install(home: impl AsRef<Path>) -> Result<Runtime, Error> {
     if uv.components().count() > 1 {
         uv = std::path::absolute(uv)?;
     }
-    let status = Command::new(uv)
+    let status = crate::path::command(uv)
         .args(["sync", "--frozen"])
         .current_dir(root)
         .env("UV_PROJECT_ENVIRONMENT", runtime.venv())
@@ -87,6 +87,7 @@ pub fn install(home: impl AsRef<Path>) -> Result<Runtime, Error> {
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
+    use std::process::Command;
 
     #[test]
     fn home_ignores_empty_override_and_relative_data_dir() {

@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     io::{BufRead, BufReader, Write},
-    process::{Child, Command, Stdio},
+    process::{Child, Stdio},
     sync::{
         Condvar, Mutex,
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
@@ -100,7 +100,7 @@ struct Worker {
 impl Worker {
     fn spawn(runtime: &Runtime) -> Result<Self, Error> {
         let cwd = tempfile::tempdir()?;
-        let mut child = Command::new(runtime.python())
+        let mut child = crate::path::command(runtime.python())
             .args(["-m", "scenima.worker"])
             .env("PYTHONPATH", runtime.root.join("src"))
             .current_dir(cwd.path())
