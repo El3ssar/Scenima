@@ -1581,6 +1581,7 @@ stored = [
   "tests/sharing/py/pyproject.toml",
   "tests/sharing/py/uv.lock",
   "tests/sharing/run.sh",
+  "tests/walking-skeleton/fixtures/hello.py",
 ]
 ci = [
   ".github/workflows/ci.yml",
