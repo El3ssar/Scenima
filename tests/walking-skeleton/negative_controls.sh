@@ -9,7 +9,7 @@ py="sh $here/py.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export WS_SCN_TOOL="$py $here/fakes/fake_scn_tool.py"
-export WS_WORK="$tmp/ws-work"   # keep fake runtimes and caches out of target/
+export WS_KILL_AFTER=0.5 WS_WORK="$tmp/ws-work"   # keep fake runtimes and caches out of target/
 
 expect() {  # expect pass|fail NAME COMMAND...
     want=$1; name=$2; shift 2

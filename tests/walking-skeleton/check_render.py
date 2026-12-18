@@ -115,6 +115,28 @@ if not res["order"] or res["order"][0] != "frame zero_input 1":
          "'frame zero_input 1' first")
 ok("--visible zero_input:1 finishes that frame first")
 
+# an interrupted render leaves nothing a later run would take as done
+import signal, subprocess, time  # noqa: E401,E402
+import common  # noqa: E402
+killed = work / "cache-killed"
+proc = subprocess.Popen(command(*RENDER) + ["--home", str(home), "--cache", str(killed), str(deck), "--quality", "draft"],
+                        cwd=common.ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+time.sleep(float(__import__("os").environ.get("WS_KILL_AFTER", "8")))
+if proc.poll() is None:
+    try:
+        __import__("os").killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):   # already gone (macOS answers EPERM for a dead group)
+        pass
+proc.wait()
+res = render(killed, deck)
+for slide in res["slides"]:
+    for st in slide["steps"]:
+        img = common.image(st["frame"])
+        if img.shape[:2] != (540, 960) and img.shape[:2] != (1080, 1920):
+            fail(f"after an interrupted render, {slide['id']} {st['name']} frame is {img.shape[1]}x{img.shape[0]}")
+        common.check_clip(st["clip"], 960, 540, f"after an interrupted render, {slide['id']} {st['name']} clip")
+ok("after a render killed part-way, the next run gives only whole frames and clips")
+
 broken = work / "broken-src"
 (broken / "slides").mkdir(parents=True)
 shutil.copyfile(FIXTURES / "broken.py", broken / "slides" / "broken.py")

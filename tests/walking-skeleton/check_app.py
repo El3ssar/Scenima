@@ -21,11 +21,11 @@ LONG = 1_500_000         # ms: the first run installs the runtime and renders
 CLIP_MS = 5000           # ms: longer than any clip of the ported deck (the longest is about 2 s)
 
 
-def automate(name, actions):
+def automate(name, actions, env=None):
     script = OUT / f"{name}.json"
     script.write_text(json.dumps(actions, indent=2))
     proc = common.run([*APP, "--automation", str(script)], timeout=3600, check=False,
-                      env={"SCENIMA_HOME": str(HOME)})
+                      env=env or {"SCENIMA_HOME": str(HOME)})
     events = common.json_lines(proc.stdout)
     for e in events:
         if not isinstance(e, dict) or "event" not in e:
@@ -194,8 +194,22 @@ shutil.copyfile(deck, changed)
 extra = tmp / "ws_untrusted.py"
 extra.write_text("VALUE = 1  # changed outside the app\n")
 common.tool(common.SCN_TOOL, "set-lib", changed, "ws_untrusted.py", extra)
+# Independent of the app's own events: a fresh home with no runtime, and a uv that records any call. Opening an
+# untrusted deck must not install a runtime, start Python or render anything.
+bare = tmp / "untrusted-home"
+bare.mkdir()
+spy_log = tmp / "uv-calls.log"
+spy = tmp / "uv-spy.sh"
+spy.write_text(f"#!/bin/sh\necho \"$@\" >> '{spy_log}'\nexit 1\n")
+spy.chmod(0o755)
 events = automate("untrusted", [{"open": str(changed)}, {"select": ["zero_input", 1]},
-                                {"present": display["id"]}, {"sleep_ms": 3000}, {"quit": True}])
+                                {"present": display["id"]}, {"sleep_ms": 3000}, {"quit": True}],
+                  env={"SCENIMA_HOME": str(bare), "SCENIMA_UV": str(spy)})
+if spy_log.exists():
+    fail(f"changed deck: the app called uv: {spy_log.read_text()[:300]}")
+touched = sorted(p.name for p in bare.iterdir() if p.name in ("runtime", "cache"))
+if touched:
+    fail(f"changed deck: the app made {touched} in its home; an untrusted deck needs neither")
 opened = only(events, "deck_opened", "changed deck")
 if opened[0].get("trusted") is not False:
     fail(f"changed deck: code changed outside the app must open untrusted: {opened[0]}")

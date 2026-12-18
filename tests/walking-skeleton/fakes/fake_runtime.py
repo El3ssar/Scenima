@@ -85,6 +85,20 @@ def main(argv):
              "ms": int(deadline * 1000) + 180 if timed_out else int(float(opt["seconds"]) * 1000) + 20})
     elif cmd == "crash":
         out({"crashed": True, "replaced": MODE != "nocrash", "answers_after": 1 if MODE != "nocrash" else 0})
+    elif cmd == "protocol":
+        out({"broken": True, "replaced": MODE != "noprotocol", "answers_after": 0 if MODE == "noprotocol" else 1})
+    elif cmd == "drop":
+        import subprocess
+        n = int(opt.get("workers", 2))
+        if MODE == "nodrop":     # workers outlive the pool: leave real processes running
+            procs = [subprocess.Popen(["sleep", "30"], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(n)]
+            out({"pids": [p.pid for p in procs]})
+        else:
+            procs = [subprocess.Popen(["sleep", "30"]) for _ in range(n)]
+            for p in procs:
+                p.kill()
+                p.wait()
+            out({"pids": [p.pid for p in procs]})
     elif cmd == "call":
         method, params = pos[0], pos[1] if len(pos) > 1 else "{}"
         json.loads(params)

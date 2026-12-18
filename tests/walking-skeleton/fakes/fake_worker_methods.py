@@ -95,8 +95,6 @@ def step_index(cls, which):
     names = [s["name"] for s in spec(cls)["steps"]]
     if isinstance(which, int) and 0 <= which < len(names):
         return which
-    if which in names:
-        return names.index(which)
     die(f"no step {which!r} in {cls}")
 
 

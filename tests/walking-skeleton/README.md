@@ -74,6 +74,7 @@ stdin and stdout. Every worker answers:
 | `ping` | – | `{"python", "manim", "scenima", "pid"}` |
 | `debug.sleep` | `{"seconds"}` | `{}` after sleeping (for deadline tests) |
 | `debug.exit` | `{"code"}` | the worker exits at once without answering (for crash tests) |
+| `debug.garbage` | – | prints one non-JSON-RPC line on stdout (for protocol tests) |
 | `shutdown` | – | `{}`, then the worker exits |
 | `deck.load` | `{"dir"}` | `{"slides": [{"id", "class", "title", "steps": [STEP...], "notes": {STEP_NAME: TEXT}}...]}` |
 | `render_frame` | `{"dir", "slide", "step", "out"}` | `{"png", "width": 1920, "height": 1080, "objects": [{"name", "visible", "x", "y", "w", "h"}...]}` |
@@ -95,7 +96,13 @@ runtime crash --home H                                    {"crashed", "replaced"
 runtime call --home H METHOD PARAMS_JSON                  the result object
 ```
 
-`installed` is false when the same VERSION was already installed (nothing is downloaded or rebuilt). In
+```
+runtime protocol --home H                                 {"broken", "replaced", "answers_after"}   a worker prints a non-JSON line (debug.garbage)
+runtime drop --home H --workers N                         {"pids": [...]}   starts N workers, drops the pool, prints their pids
+```
+
+`debug.garbage` (no params) makes a worker print one line that is not JSON-RPC on stdout. `installed` is false when
+the same VERSION was already installed (nothing is downloaded or rebuilt). In
 `deadline`, `ms` runs from sending the request to receiving its timeout error. In `info`, `lib` lists entry paths
 (`lib/helpers/shapes.py`) and `theme` is the text of `theme.toml`.
 
@@ -168,7 +175,12 @@ exits. Actions: `{"new_deck": PATH, "title": T}`, `{"import_slide": PY}`, `{"ope
 
 `SCENIMA_HOME` sets the app's home (runtime, cache, trust store). The trust store is `HOME/trust.json`; a deck
 created in the app (`new_deck`, then any `import_slide`) is recorded with its deck id and executable hash. A deck
-whose id and hash are not in the store opens view-only: no worker starts, and the canvas shows the notice.
+whose id and hash are not in the store opens view-only: no worker starts, and the canvas shows the notice. The app
+installs the runtime only when it first needs a worker for a trusted deck, so an untrusted deck leaves the home
+without `runtime/` or `cache/` and never calls `uv`.
+
+Not checked automatically (owner checks): playback smoothness, full screen on an external display, and the exported
+HTML playing in Safari and Chrome; the export check inspects the file's structure and videos only.
 
 ## HTML export (W4)
 

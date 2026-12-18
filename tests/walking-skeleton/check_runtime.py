@@ -12,6 +12,18 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))  # -I drops the script's folder from sys.path
 from common import RUNTIME, cleanup, command, fail, ok, run, tempdir, tool  # noqa: E402
 
+
+def pid_alive(pid):
+    """True while the process exists and is not a zombie."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    state = run(["ps", "-o", "stat=", "-p", str(pid)], check=False).stdout.strip()
+    return bool(state) and not state.startswith("Z")
+
 MANIM = "0.22.1"
 INSTALL_TIMEOUT = 900
 
@@ -105,6 +117,26 @@ try:
     if not isinstance(crash.get("answers_after"), int) or crash["answers_after"] < 1:
         fail(f"crash: answers_after {crash.get('answers_after')!r}, expected >= 1")
     ok("crash: a worker that exits is replaced and the pool answers again")
+
+    broken = tool(RUNTIME, "protocol", "--home", home, timeout=600)
+    flag(broken, "broken", True, "protocol")
+    flag(broken, "replaced", True, "protocol")
+    if not isinstance(broken.get("answers_after"), int) or broken["answers_after"] < 1:
+        fail(f"protocol: answers_after {broken.get('answers_after')!r}, expected >= 1")
+    ok("protocol: a worker that prints a non-protocol line is replaced and the pool answers again")
+
+    dropped = tool(RUNTIME, "drop", "--home", home, "--workers", 2, timeout=600)
+    pids = dropped.get("pids")
+    if not isinstance(pids, list) or len(set(pids)) != 2 or not all(isinstance(p, int) and p > 1 for p in pids):
+        fail(f"drop: pids {pids!r}, expected the 2 workers that were running")
+    deadline = time.time() + 7
+    alive = list(pids)
+    while alive and time.time() < deadline:
+        alive = [p for p in alive if pid_alive(p)]
+        time.sleep(0.2)
+    if alive:
+        fail(f"drop: workers {alive} still run 7 s after the pool was dropped")
+    ok("drop: dropping the pool ends its workers")
 
     called = tool(RUNTIME, "call", "--home", home, "ping", "{}", timeout=600)
     check_versions(called, "call ping")
