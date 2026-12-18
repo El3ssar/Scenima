@@ -2,7 +2,7 @@
 controls. The step table comes from the runtime tool's deck.load (WS_RUNTIME), the videos from the render tool's
 final clips (WS_RENDER), the trust store is HOME/trust.json as fake_scn_tool writes it. FAKE_MODE picks a flaw:
 good, external (a script loaded from https://), missingvideo (one step has no video), table (the step table lacks
-autoplay), untrusted (exports an untrusted deck)."""
+autoplay), untrusted (exports an untrusted deck), preloadnone (videos load only when shown)."""
 import base64
 import json
 import os
@@ -93,7 +93,8 @@ def main(argv):
             if MODE == "missingvideo" and (s["id"], st["name"]) == (slides[-1]["id"], s["steps"][-1]["name"]):
                 continue
             data = base64.b64encode(pathlib.Path(clips[(s["id"], st["name"])]).read_bytes()).decode()
-            videos.append(f'<video muted playsinline preload="auto" hidden src="data:video/mp4;base64,{data}"></video>')
+            preload = "none" if MODE == "preloadnone" else "auto"
+            videos.append(f'<video muted playsinline preload="{preload}" hidden src="data:video/mp4;base64,{data}"></video>')
     extra = '<script src="https://cdn.example.com/player.js"></script>\n' if MODE == "external" else ""
     page = (f'<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>{info["title"]}</title>\n'
             '<style>body{margin:0;background:#000}video{width:100vw;height:100vh;object-fit:contain}</style>\n'

@@ -180,6 +180,10 @@ whose id and hash are not in the store opens view-only: no worker starts, and th
 installs the runtime only when it first needs a worker for a trusted deck, so an untrusted deck leaves the home
 without `runtime/` or `cache/` and never calls `uv`.
 
+The app draws its interface text (button labels, lists, notices). On macOS that needs gpui_platform's `font-kit`
+feature, without which GPUI renders no text at all; the app check requires `cargo tree -p scenima -e features`
+to show `gpui_platform_macos feature "font-kit"`.
+
 Not checked automatically (owner checks): playback smoothness, full screen on an external display, and the exported
 HTML playing in Safari and Chrome; the export check inspects the file's structure and videos only.
 
@@ -190,3 +194,8 @@ a `data:video/mp4;base64,` source (in step-table order: slides, then their steps
 (`{"title", "slides": [{"id", "title", "steps": [STEP...]}...]}`), and a player with the presenting rules above
 (Space and → next, ← back, autoplay, held last frames, full screen with F). No other file, URL or network request.
 It prints `{"path", "bytes", "videos"}`. An untrusted deck is refused with a non-zero exit.
+
+Changing steps never flashes: every `<video>` has `preload="auto"`, and the player shows a step's video only once
+it has a decoded frame at the position shown (its first frame on entry, its last when held, as reported by
+`requestVideoFrameCallback`, `seeked` or `loadeddata`); until then the previous picture stays on screen, so no blank,
+black or out-of-place frame appears between steps.

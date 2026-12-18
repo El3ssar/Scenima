@@ -39,6 +39,7 @@ protected = [
   "tests/walking-skeleton/check_runtime.py",
   "tests/walking-skeleton/common.py",
   "tests/walking-skeleton/fakes/fake_app.py",
+  "tests/walking-skeleton/fakes/fake_cargo_tree.py",
   "tests/walking-skeleton/fakes/fake_export.py",
   "tests/walking-skeleton/fakes/fake_player.py",
   "tests/walking-skeleton/fakes/fake_render.py",
@@ -123,6 +124,7 @@ inputs = [
   "tests/walking-skeleton/check_runtime.py",
   "tests/walking-skeleton/common.py",
   "tests/walking-skeleton/fakes/fake_app.py",
+  "tests/walking-skeleton/fakes/fake_cargo_tree.py",
   "tests/walking-skeleton/fakes/fake_export.py",
   "tests/walking-skeleton/fakes/fake_player.py",
   "tests/walking-skeleton/fakes/fake_render.py",
@@ -435,6 +437,38 @@ owns = [
 ]
 context = ["AGENTS.md", "tests/walking-skeleton/check_cleanup.py", "tests/foundation/check_workspace.py"]
 
+# Revision 1 (owner review of candidate 0dd911a, 2026-12-18): the app drew no text (gpui_platform built without
+# font-kit) and the HTML export flashed at every step change (videos shown before they had a decoded frame). Two
+# repair tasks; the app and export checks gained a font-kit check and a preload check, with negative controls.
+
+[[tasks]]
+id = "app-text"
+goal = """W3: the app draws its interface text.
+On macOS GPUI renders no text unless gpui_platform is built with its font-kit feature; the candidate's window shows blank buttons and no labels. Turn on gpui_platform's "font-kit" feature for crates/scenima (in crates/scenima/Cargo.toml; regenerate Cargo.lock), as the README section "App automation" now requires. Change nothing else.
+Must pass fmt, clippy -D warnings, tests, and the app check (tests/walking-skeleton/check_app.py, which now runs `cargo tree -p scenima -e features` and requires gpui_platform_macos feature "font-kit"). Owner check (not automated): the window shows its labels."""
+checks = ["fmt", "clippy", "test", "app"]
+after = ["cleanup"]
+owns = [
+  "Cargo.lock",
+  "crates/scenima/Cargo.toml",
+]
+context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_app.py"]
+
+[[tasks]]
+id = "export-flicker"
+goal = """W4: changing steps in the exported HTML never flashes.
+In the candidate's export, every step change shows a brief flash before the clip plays: player.js unhides a video written with preload="none" before it has a decoded frame. The clips themselves are continuous. Implement the README section "HTML export" rule: every <video> has preload="auto", and the player shows a step's video only once it has a decoded frame at the position shown (its first frame on entry, its last when held), using requestVideoFrameCallback where available and seeked or loadeddata otherwise; until then the previous picture stays on screen (for example, stack the videos in one place and raise the new one only when it is ready). Keep every presenting rule as it is (Space and right next, left back to the previous step's last frame held, autoplay, held last frames, F full screen, letterboxed 16:9). Update the export tests for preload="auto".
+Must pass fmt, clippy -D warnings, tests, and the export check (tests/walking-skeleton/check_export.py, which now requires preload="auto" on every video). Owner check (not automated): no flash between steps in Safari and Chrome."""
+checks = ["fmt", "clippy", "test", "export"]
+after = ["app-text"]
+owns = [
+  "crates/scn-export/src/html.rs",
+  "crates/scn-export/src/player.js",
+  "crates/scn-export/src/player.css",
+  "crates/scn-export/tests/export.rs",
+]
+context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_export.py"]
+
 # risk-spikes landed (audited at 36b846d, in main's history): its findings, and the spike code the runtime, player and
 # app reuse (spikes/ stays until the cleanup task).
 [prerequisites]
@@ -449,11 +483,11 @@ tasks = ["runtime"]
 acceptance = ["runtime", "test", "negative"]
 
 [coverage.W3]
-tasks = ["language", "render", "player", "app", "cleanup"]
+tasks = ["language", "render", "player", "app", "cleanup", "app-text"]
 acceptance = ["language", "render", "player", "app", "cleanup", "negative"]
 
 [coverage.W4]
-tasks = ["export"]
+tasks = ["export", "export-flicker"]
 acceptance = ["export", "negative"]
 
 [coverage.W5]

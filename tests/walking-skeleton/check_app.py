@@ -55,6 +55,17 @@ def same_step(event_step, index, name):
     return event_step in (index, name, str(index))
 
 
+# The app draws text: without gpui_platform's font-kit feature GPUI on macOS renders none (README "App automation").
+FEATURES = common.command("WS_CARGO_TREE", ["cargo", "tree", "-q", "-p", "scenima", "-e", "features"])
+if sys.platform == "darwin":
+    tree = common.run(FEATURES, timeout=600, check=False)
+    if tree.returncode != 0:
+        fail(f"{' '.join(FEATURES)} exited {tree.returncode}\n{tree.stderr[-2000:]}")
+    if 'gpui_platform_macos feature "font-kit"' not in tree.stdout:
+        fail('the app is built without gpui_platform_macos feature "font-kit", so GPUI draws no text '
+             '(enable gpui_platform\'s font-kit feature in crates/scenima)')
+    ok("the app's GPUI build draws text (gpui_platform_macos font-kit on)")
+
 OUT.mkdir(parents=True, exist_ok=True)
 HOME.mkdir(parents=True, exist_ok=True)
 (HOME / "trust.json").unlink(missing_ok=True)
