@@ -10,7 +10,7 @@ pub fn parse() -> ArgMatches {
         .arg(arg!(--"list-displays"))
         .subcommand(
             Command::new("export")
-                .about("Export a trusted deck to a self-contained HTML file")
+                .about("Export a deck to a self-contained HTML file")
                 .arg(arg!(<DECK>).value_parser(value_parser!(PathBuf)))
                 .arg(
                     arg!(--html <OUT>)

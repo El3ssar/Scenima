@@ -1,5 +1,5 @@
 use crate::{
-    app::Editor,
+    app::{CODE_NOTICE, Editor},
     menu::{self, Dialog},
 };
 use gpui::{Div, Stateful, Window, div, img, prelude::*, px, rgb};
@@ -51,7 +51,7 @@ impl Render for Editor {
                 button("Open…".into(), false)
                     .on_click(cx.listener(|_, _, _, cx| menu::prompt(Dialog::Open, cx))),
             );
-        if self.trusted {
+        if self.path.is_some() {
             root = root.on_action(
                 cx.listener(|_, _: &menu::Import, _, cx| menu::prompt(Dialog::Import, cx)),
             );
@@ -81,7 +81,7 @@ impl Render for Editor {
                 })),
             );
         }
-        if self.trusted && !self.slides.is_empty() {
+        if !self.slides.is_empty() {
             root = root.on_action(
                 cx.listener(|editor, _: &menu::Present, window, cx| editor.start(window, cx)),
             );
@@ -163,17 +163,46 @@ impl Render for Editor {
         } else {
             canvas = canvas.child(self.status.clone())
         }
-        root.child(bar)
-            .child(
+        root = root.child(bar);
+        if self.notice_visible {
+            root = root.child(
                 div()
                     .flex()
-                    .flex_1()
-                    .min_h_0()
+                    .flex_none()
+                    .items_center()
                     .gap_3()
-                    .child(slides)
-                    .child(canvas),
-            )
-            .child(steps)
-            .child(div().text_color(rgb(0xb7c4da)).child(self.status.clone()))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(0x40331e))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_color(rgb(0xffe6b0))
+                            .child(CODE_NOTICE),
+                    )
+                    .child(
+                        button("Dismiss".into(), false)
+                            .flex_none()
+                            .on_click(cx.listener(|editor, _, _, cx| {
+                                if let Err(e) = editor.dismiss_notice(cx) {
+                                    editor.fail(e, cx)
+                                }
+                            })),
+                    ),
+            );
+        }
+        root.child(
+            div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .gap_3()
+                .child(slides)
+                .child(canvas),
+        )
+        .child(steps)
+        .child(div().text_color(rgb(0xb7c4da)).child(self.status.clone()))
     }
 }

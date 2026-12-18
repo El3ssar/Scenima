@@ -1,11 +1,11 @@
 mod error;
+pub mod known;
 mod manifest;
 mod scn;
-pub mod trust;
 
 pub use error::{Error, Result};
 pub use manifest::{Manifest, Slide};
-pub use scn::Deck;
+pub use scn::{Deck, RenderSource};
 
 pub fn app_name() -> &'static str {
     "Scenima"

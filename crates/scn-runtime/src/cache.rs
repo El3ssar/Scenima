@@ -108,8 +108,16 @@ impl Batch {
         })
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn output(&self, name: &str) -> PathBuf {
         self.root.join(name)
+    }
+
+    pub fn staged_output(&self, name: &str) -> PathBuf {
+        self.staging.path().join(name)
     }
 
     pub fn staged(&self, target: &Path) -> PathBuf {
@@ -121,6 +129,14 @@ impl Batch {
     #[cfg(test)]
     pub fn scratch(&self) -> &Path {
         self.staging.path()
+    }
+
+    /// A nonempty, incomplete clips directory cannot be replaced by rename.
+    /// Swap it into staging so readers see the entire replacement at once.
+    pub fn replace_clips(&self, target: &Path) -> io::Result<()> {
+        use rustix::fs::{CWD, RenameFlags, renameat_with};
+        renameat_with(CWD, self.staged(target), CWD, target, RenameFlags::EXCHANGE)?;
+        Ok(())
     }
 
     pub fn publish(&self, target: &Path) -> io::Result<()> {
