@@ -73,7 +73,7 @@ for n, s in enumerate(slides):
         continue                                   # too close to the threshold to judge through H.264
     if facts[s["id"]] != judged[s["id"]]:
         fail(f"render: {s['id']} back_to_opening is {facts[s['id']]}, but its opening picture differs from the "
-             f"pictures around it by {[round(d, 2) for d in diffs]} (worst 80 px tile, 0-255; same is at most 2)")
+             f"pictures around it by {[round(d, 2) for d in diffs]} (worst 80 px tile through H.264, 0-255; at most {SAME} is the same, at least {DIFFERENT} different)")
 if set(judged.values()) != {True, False}:
     fail(f"the ported deck no longer has both kinds of slide to judge: {judged}")
 ok(f"render: back_to_opening {facts} matches the clips")

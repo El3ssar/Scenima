@@ -1,7 +1,7 @@
-"""Acceptance (path): workers get the user's login PATH (README "Runtime and workers"). `scenima export` renders the
-ported deck cold (it uses LaTeX) with the PATH an app opened from Finder gets, /usr/bin:/bin:/usr/sbin:/sbin, and a
-login shell (a stand-in that logs its calls) that knows the checker's own PATH. The export must ask that shell and
-succeed."""
+"""Acceptance (path): uv and the workers get the user's login PATH (README "Runtime and workers"). `scenima export`
+runs in a home with no runtime and no cache, so it installs the runtime with uv and renders the ported deck cold (it
+uses LaTeX), with the PATH an app opened from Finder gets, /usr/bin:/bin:/usr/sbin:/sbin, no SCENIMA_UV, and a login
+shell (a stand-in that logs its calls) that knows the checker's own PATH. The export must ask that shell and succeed."""
 import json
 import os
 import pathlib
@@ -14,7 +14,6 @@ import common  # noqa: E402
 from common import ROOT, fail, ok  # noqa: E402
 
 WORK = pathlib.Path(os.environ.get("WS_WORK", common.WORK))  # WS_WORK: the negative controls keep fakes out of target/
-HOME = WORK / "home"                                         # shared: its runtime is reused, not its cache
 FINDER_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 
 
@@ -30,12 +29,9 @@ def export_command():
     return [str(binary), "export"]
 
 
-HOME.mkdir(parents=True, exist_ok=True)
-common.tool(common.RUNTIME, "install", "--home", HOME, timeout=3600)
 tmp = common.tempdir("path")
-fresh = tmp / "home"                                         # an empty render cache: every slide renders, with LaTeX
+fresh = tmp / "home"                    # no runtime, no cache: uv installs (from setup.sh's warm uv cache), LaTeX renders
 fresh.mkdir()
-(fresh / "runtime").symlink_to(HOME / "runtime", target_is_directory=True)
 deck = tmp / "defense.scn"
 common.build_deck(deck)
 common.tool(common.SCN_TOOL, "trust", deck, "--home", fresh)
@@ -51,13 +47,15 @@ shell.chmod(0o755)
 argv = export_command()
 out = tmp / "defense.html"
 env = dict(os.environ, PATH=FINDER_PATH, SHELL=str(shell))
+env.pop("SCENIMA_UV", None)
+env.pop("SCENIMA_HOME", None)
 try:
     proc = subprocess.run([*argv, str(deck), "--html", str(out), "--home", str(fresh)], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=3600)
 except subprocess.TimeoutExpired:
     fail("export with Finder's PATH took longer than 3600 s")
 if proc.returncode != 0:
-    fail(f"export with PATH={FINDER_PATH} exited {proc.returncode} (workers need the login PATH):\n"
+    fail(f"export with PATH={FINDER_PATH} exited {proc.returncode} (uv and the workers need the login PATH):\n"
          f"{proc.stderr[-3000:]}")
 if not calls.is_file() or "-l -c" not in calls.read_text():
     fail(f"the export never ran the login shell (\"$SHELL\" -l -c ...): {calls.read_text() if calls.is_file() else ''}")
@@ -68,6 +66,6 @@ except json.JSONDecodeError:
     fail(f"export printed no single JSON value:\n{proc.stdout[-2000:]}")
 if not out.is_file() or not isinstance(printed, dict) or not printed.get("videos"):
     fail(f"export printed {printed} and wrote {'a file' if out.is_file() else 'nothing'}")
-ok(f"the ported deck rendered cold and exported with Finder's PATH: {printed['videos']} videos")
+ok(f"the runtime installed and the ported deck rendered cold with Finder's PATH: {printed['videos']} videos")
 common.cleanup(tmp)
 print("path ok")

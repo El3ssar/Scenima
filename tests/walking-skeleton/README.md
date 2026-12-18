@@ -65,13 +65,15 @@ Python 3.12, Manim CE 0.22.1, matplotlib, pandas, NumPy). The `scenima` package 
 installed into it: the app embeds the three runtime files and the package's sources, writes them to
 `HOME/runtime/VERSION/`, runs `uv sync --frozen` there (environment in `HOME/runtime/VERSION/venv`), and starts
 workers with `PYTHONPATH=HOME/runtime/VERSION/src`. HOME is `SCENIMA_HOME` or the OS app-data folder; VERSION is
-the first 16 hex digits of the SHA-256 of everything it embeds. `uv` is `SCENIMA_UV` or the first `uv` on `PATH`.
+the first 16 hex digits of the SHA-256 of everything it embeds. `uv` is `SCENIMA_UV` or the first `uv` on the login
+`PATH` below.
 
 Workers get the user's login `PATH`, so an app opened from Finder or the Dock (whose `PATH` is only
-`/usr/bin:/bin:/usr/sbin:/sbin`) still finds `latex`, `dvisvgm` and the rest. The runtime runs
-`"$SHELL" -l -c 'printf %s "$PATH"'` at most once per process, with a 5 s timeout, and starts workers with that
-`PATH` followed by the inherited `PATH`'s entries not already in it. When `SHELL` is unset, or the shell fails, times
-out or prints nothing, workers get the inherited `PATH`. This holds for the app and for `scenima export`.
+`/usr/bin:/bin:/usr/sbin:/sbin`) still finds `uv`, `latex`, `dvisvgm` and the rest. The runtime runs
+`"$SHELL" -l -c 'printf %s "$PATH"'` at most once per process, with a 5 s timeout; the login `PATH` is that output
+followed by the inherited `PATH`'s entries not already in it. `uv` is looked up on it, and `uv sync` and the workers
+run with it. When `SHELL` is unset, or the shell fails, times out or prints nothing, the inherited `PATH` is used. This
+holds for the app and for `scenima export`, including a first run that installs the runtime.
 
 Workers run `python -m scenima.worker` from that environment and speak JSON-RPC 2.0, one message per line on
 stdin and stdout. Every worker answers:
@@ -132,7 +134,10 @@ Two pictures are **the same** when no 80 × 80 px tile of the 1920 × 1080 frame
 mean absolute RGB difference above 2 (on 0–255). A whole-frame mean would not do: the ported zero_input slide's
 opening and held pictures differ by about 1.5 over the frame, and by about 50 in their worst tile. When it renders every slide (no `--slide`), the renderer reports for each slide `back_to_opening`: true when
 the slide's opening picture (`render_clips`' `opening`) differs from its first step's frame and, unless it is the
-first slide, from the previous slide's last step frame (manifest order). It is cached with the slide's clips.
+first slide, from the previous slide's last step frame (manifest order). Only the slide's own parts are cached with
+its clips (the opening PNG, and whether it is the same as the start's frame); the comparison with the previous slide
+is made each time the report is built, from the cached opening and the previous slide's cached last frame, so editing
+or reordering slides never leaves a stale fact.
 
 `render` (`cargo run -p scn-runtime --example render --`):
 

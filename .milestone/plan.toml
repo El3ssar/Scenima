@@ -496,13 +496,14 @@ context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skele
 [[tasks]]
 id = "login-path"
 goal = """W3, W4: workers find the user's tools when the app is opened from Finder.
-Opened from Finder or the Dock, the app's PATH is /usr/bin:/bin:/usr/sbin:/sbin, so the worker fails with "[Errno 2] No such file or directory: 'latex'". Implement the README section "Runtime and workers" rule in crates/scn-runtime (a new module crates/scn-runtime/src/path.rs, used where workers are spawned): run `"$SHELL" -l -c 'printf %s "$PATH"'` at most once per process with a 5 s timeout, and start workers with that PATH followed by the inherited PATH's entries not already in it; when SHELL is unset or the shell fails, times out or prints nothing, use the inherited PATH. Unit-test the merge and the fallbacks (a stub shell script; no real login shell in tests). Change nothing else.
-Must pass fmt, clippy -D warnings, tests, the runtime check (tests/walking-skeleton/check_runtime.py), the export check (check_export.py) and the path check (check_path.py: a cold export of the ported deck with PATH=/usr/bin:/bin:/usr/sbin:/sbin and a logging stand-in login shell). Owner check (not automated): the app opened from Finder renders a deck with LaTeX."""
+Opened from Finder or the Dock, the app's PATH is /usr/bin:/bin:/usr/sbin:/sbin, so the worker fails with "[Errno 2] No such file or directory: 'latex'". Implement the README section "Runtime and workers" rule in crates/scn-runtime (a new module crates/scn-runtime/src/path.rs): run `"$SHELL" -l -c 'printf %s "$PATH"'` at most once per process with a 5 s timeout; the login PATH is that output followed by the inherited PATH's entries not already in it (the inherited PATH when SHELL is unset or the shell fails, times out or prints nothing). Look uv up on the login PATH (unless SCENIMA_UV is set) and run `uv sync` with it (install.rs), and start workers with it (pool.rs), so a first run opened from Finder installs the runtime too. Unit-test the merge and the fallbacks (a stub shell script; no real login shell in tests). Change nothing else.
+Must pass fmt, clippy -D warnings, tests, the runtime check (tests/walking-skeleton/check_runtime.py), the export check (check_export.py) and the path check (check_path.py: an export of the ported deck into an empty home, installing the runtime and rendering cold, with PATH=/usr/bin:/bin:/usr/sbin:/sbin, no SCENIMA_UV and a logging stand-in login shell). Owner check (not automated): the app opened from Finder renders a deck with LaTeX."""
 checks = ["fmt", "clippy", "test", "runtime", "export", "path"]
 after = ["export-flicker"]
 owns = [
   "crates/scn-runtime/src/lib.rs",
   "crates/scn-runtime/src/path.rs",
+  "crates/scn-runtime/src/install.rs",
   "crates/scn-runtime/src/pool.rs",
   "crates/scn-runtime/tests/pool.rs",
 ]
@@ -511,7 +512,7 @@ context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skele
 [[tasks]]
 id = "cached-open"
 goal = """W3: a deck whose renders are cached opens at once, with no worker.
-Opening the ported deck with everything cached takes about 6.4 s to the first frame, all of it in canvas::render's full-deck deck.load (it runs every slide's script before anything is shown), and it grows with the number of slides. Implement the README rules ("Rendering", "App automation"): cache each slide's step descriptions (deck.load's title and steps for that slide, kind "steps", same content-hash key as its renders; replace the step-names cache); the renderer starts its worker (and installs the runtime) only for a job that is not cached, so a fully cached deck needs no Python at all; the app takes its slides and steps from the renderer, not from its own deck.load, shows the visible frame as soon as it is available, and emits {"event": "deck_ready"} once every final render of the deck (frames, clips, step descriptions) is available. Keep the visible-step priority, the trust gating (an untrusted deck installs nothing and starts no worker) and "Step discovery alone must never create a cache entry" for a slide that fails.
+Opening the ported deck with everything cached takes about 6.4 s to the first frame, all of it in canvas::render's full-deck deck.load (it runs every slide's script before anything is shown), and it grows with the number of slides. Implement the README rules ("Rendering", "App automation"): cache each slide's step descriptions (deck.load's title and steps for that slide, kind "steps", same content-hash key as its renders; replace the step-names cache); the renderer starts its worker (and installs the runtime) only for a job that is not cached, so a fully cached deck needs no Python at all (a lazy constructor next to Renderer::new, or a changed one with every caller updated: crates/scn-export/src/lib.rs and crates/scn-media/examples/player.rs are owned here for that); the app takes its slides and steps from the renderer, not from its own deck.load, shows the visible frame as soon as it is available, and emits {"event": "deck_ready"} once every final render of the deck (frames, clips, step descriptions) is available. Keep the visible-step priority, the trust gating (an untrusted deck installs nothing and starts no worker) and "Step discovery alone must never create a cache entry" for a slide that fails.
 Must pass fmt, clippy -D warnings, tests, the render check (check_render.py), the app check (check_app.py) and the cached check (check_cached.py: the second open of the ported deck starts no worker and says deck_ready within 3 s of deck_opened)."""
 checks = ["fmt", "clippy", "test", "render", "app", "cached"]
 after = ["login-path"]
@@ -525,15 +526,17 @@ owns = [
   "crates/scenima/src/canvas.rs",
   "crates/scenima/src/present.rs",
   "crates/scenima/src/automation.rs",
+  "crates/scn-export/src/lib.rs",
+  "crates/scn-media/examples/player.rs",
 ]
 context = ["AGENTS.md", "tests/walking-skeleton/README.md", "tests/walking-skeleton/check_cached.py", "tests/walking-skeleton/check_render.py", "tests/walking-skeleton/check_app.py"]
 
 [[tasks]]
 id = "back-opening"
 goal = """W3, W4: Back shows a slide's opening picture when it looks different.
-Today Back from a slide's start always goes to the previous slide's last step, so a slide whose opening picture differs from the previous slide's last picture never shows that opening again. Implement the README rules: render_clips also writes the slide's opening picture ("opening": the first step's clip's first frame, a PNG in out_dir; README "Runtime and workers"); the renderer computes back_to_opening per slide on full renders (README "Rendering": the opening differs from the start's frame and, unless first, from the previous slide's last step frame; "the same" is no 80 px tile with a mean absolute RGB difference above 2), caches it with the clips and reports it in the render tool's output; scn_media::StepPlayer takes it per slide and applies the new Back rule (README "Presenting": from a start that is playing or held on a slide with back_to_opening, the same start, first; otherwise as before), with unit tests; the player tool, the app's presenter and the HTML export use it, and the export's step table carries it per slide and its player.js applies the same rule (without bringing back any flash).
-Must pass fmt, clippy -D warnings, tests, and the language, render, player, app, export and back checks (check_back.py: the facts against the final clips, then the player tool, the step table and the app). Owner check (not automated): in Safari and Chrome, Back from zero_input shows its opening picture, then Optima's last step."""
-checks = ["fmt", "clippy", "test", "language", "render", "player", "app", "export", "back"]
+Today Back from a slide's start always goes to the previous slide's last step, so a slide whose opening picture differs from the previous slide's last picture never shows that opening again. Implement the README rules: render_clips also writes the slide's opening picture ("opening": the first step's clip's first frame, a PNG in out_dir; README "Runtime and workers"); the renderer computes back_to_opening per slide on full renders (README "Rendering": the opening differs from the start's frame and, unless first, from the previous slide's last step frame; "the same" is no 80 px tile with a mean absolute RGB difference above 2), caches only the slide's own parts with its clips (the opening PNG and its comparison with the start's frame) and makes the comparison with the previous slide each time the report is built, from the cached opening and the previous slide's cached last frame, so an edit to or reordering of another slide never leaves a stale fact (unit-test both), and reports it in the render tool's output; a fully cached deck still opens with no worker within 3 s; scn_media::StepPlayer takes it per slide and applies the new Back rule (README "Presenting": from a start that is playing or held on a slide with back_to_opening, the same start, first; otherwise as before), with unit tests; the player tool, the app's presenter and the HTML export use it, and the export's step table carries it per slide and its player.js applies the same rule (without bringing back any flash).
+Must pass fmt, clippy -D warnings, tests, and the language, render, player, app, export, path, cached and back checks (check_back.py: the facts against the final clips, then the player tool, the step table and the app). Owner check (not automated): in Safari and Chrome, Back from zero_input shows its opening picture, then Optima's last step."""
+checks = ["fmt", "clippy", "test", "language", "render", "player", "app", "export", "path", "cached", "back"]
 after = ["cached-open"]
 owns = [
   "Cargo.toml",
@@ -548,6 +551,7 @@ owns = [
   "crates/scn-media/examples/player.rs",
   "crates/scn-media/tests/player.rs",
   "crates/scenima/src/app.rs",
+  "crates/scenima/src/canvas.rs",
   "crates/scenima/src/present.rs",
   "crates/scn-export/src/lib.rs",
   "crates/scn-export/src/html.rs",
