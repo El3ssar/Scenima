@@ -18,8 +18,7 @@ id = "sharing"
 # weights for the CPU-heavy checks (negative 3; cold, test, clippy 2).
 # Coder: tools/foreman/codex-coder.sh. Its sandbox cannot open windows or use AVFoundation; Foreman runs the checks.
 # Run with --check-timeout 600 (README "How the checks run"). Measured timings: README "Timing".
-# Owner step before approval: create the four Linear issues and replace the SCE-TBD-<task> placeholders in
-# tests/sharing/linear_issues.toml (README "Owner checks"); the linear check rejects placeholders.
+# Linear issues: tests/sharing/linear_issues.toml (SCE-120 to SCE-123).
 goal = "Checks stay fast, and a deck you send opens and presents at once on another Mac."
 acceptance = ["negative", "app", "back", "stored", "render", "notice", "language", "cold", "player", "test", "export", "cached", "clippy", "format", "runtime", "fonts", "ci", "tree", "linear", "fmt"]
 protected = [

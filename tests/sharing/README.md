@@ -393,9 +393,6 @@ the main load on the machine.
 
 ## Owner checks (not automated)
 
-- Before approval: create the four Linear issues (team SCE, milestone "sharing"), replace the `SCE-TBD-<task>`
-  placeholders in `linear_issues.toml` with their ids, commit, and run the design review again. Until then the
-  `linear` check fails by design.
 - The notice banner reads well in the app window, and Dismiss closes it (S3).
 - A deck saved here and copied to another Mac with an empty home presents at once (S2).
 - A docs-only pull request starts no CI run, and a CI run with a warm cargo cache finishes within 5 minutes (S1).
