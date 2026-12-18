@@ -2,7 +2,10 @@
 
 const deck = JSON.parse(document.getElementById("scenima-deck").textContent);
 document.title = deck.title;
-const steps = deck.slides.flatMap(slide => slide.steps);
+const steps = deck.slides.flatMap(slide => slide.steps.map((step, i) => ({
+    ...step,
+    backToOpening: i === 0 && slide.back_to_opening,
+})));
 const videos = document.querySelectorAll("video");
 const still = document.querySelector("canvas").getContext("2d");
 let index = 0;
@@ -133,7 +136,12 @@ document.addEventListener("keydown", event => {
             next();
             break;
         case "ArrowLeft":
-            if (index > 0) enter(index - 1, true);
+            if (phase !== "first" && steps[index].backToOpening) {
+                phase = "first";
+                prepare(false);
+            } else if (index > 0) {
+                enter(index - 1, true);
+            }
             break;
         case "f":
         case "F":

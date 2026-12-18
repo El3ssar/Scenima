@@ -57,6 +57,7 @@ pub struct StepDescription {
 
 #[derive(Serialize)]
 pub struct RenderedSlide {
+    pub back_to_opening: bool,
     pub id: String,
     pub steps: Vec<RenderedStep>,
 }
@@ -187,6 +188,7 @@ impl<'a> Renderer<'a> {
             .iter()
             .map(|slide| RenderedSlide {
                 id: slide.id.clone(),
+                back_to_opening: false,
                 steps: Vec::new(),
             })
             .collect();
@@ -275,6 +277,9 @@ impl<'a> Renderer<'a> {
         }
         if let Some(err) = failure {
             return Err(err);
+        }
+        if options.slide.is_none() {
+            set_openings(&mut slides)?;
         }
         Ok(Report {
             slides,
@@ -373,14 +378,83 @@ impl<'a> Renderer<'a> {
             if !target.is_dir() {
                 return Err(err.into());
             }
-            for step in &slide.steps {
-                if !complete(&step.clip) {
-                    fs::rename(out.join(step.clip.file_name().unwrap()), &step.clip)?;
+            let names = slide
+                .steps
+                .iter()
+                .map(|step| step.clip.file_name().unwrap());
+            for name in names.chain([OPENING, SAME_START].map(std::ffi::OsStr::new)) {
+                let dest = target.join(name);
+                if !complete(&dest) {
+                    fs::rename(out.join(name), dest)?;
                 }
             }
         }
         Ok(())
     }
+}
+
+const OPENING: &str = "opening.png";
+const SAME_START: &str = "same_start.json";
+
+// Only the comparison with the start travels with a slide. Its predecessor
+// depends on the current manifest, even on a completely cached render.
+fn set_openings(slides: &mut [RenderedSlide]) -> Result<(), Error> {
+    let mut previous = None;
+    for slide in slides {
+        let clips = slide.steps[0].clip.parent().unwrap();
+        let same_start: bool = serde_json::from_slice(&fs::read(clips.join(SAME_START))?)
+            .map_err(|e| Error::Protocol(e.to_string()))?;
+        slide.back_to_opening = !same_start
+            && match previous {
+                None => true,
+                Some(last) => !same_picture(&clips.join(OPENING), last)?,
+            };
+        previous = Some(slide.steps.last().unwrap().frame.as_path());
+    }
+    Ok(())
+}
+
+fn same_picture(a: &Path, b: &Path) -> Result<bool, Error> {
+    fn read(path: &Path) -> Result<image::RgbImage, Error> {
+        let image = image::open(path).map_err(std::io::Error::other)?;
+        if (image.width(), image.height()) != (1920, 1080) {
+            return Err(Error::Protocol(format!(
+                "wrong frame size: {}",
+                path.display()
+            )));
+        }
+        Ok(image.into_rgb8())
+    }
+    let a = read(a)?;
+    let b = read(b)?;
+    Ok(same_tiles(a.as_raw(), b.as_raw()))
+}
+
+fn same_tiles(a: &[u8], b: &[u8]) -> bool {
+    const ROW: usize = 1920 * 3;
+    const TILE: usize = 80;
+    // Accumulate RGB differences separately for each tile in a horizontal
+    // band. The last band has only 40 rows.
+    for (a, b) in a.chunks(ROW * TILE).zip(b.chunks(ROW * TILE)) {
+        let mut sums = [0u32; 1920 / TILE];
+        let limit = (2 * a.len() / sums.len()) as u32;
+        let (a, _) = a.as_chunks::<{ TILE * 3 }>();
+        let (b, _) = b.as_chunks::<{ TILE * 3 }>();
+        for (i, (a, b)) in a.iter().zip(b).enumerate() {
+            if a != b {
+                let sum = &mut sums[i % (1920 / TILE)];
+                *sum += a
+                    .iter()
+                    .zip(b)
+                    .map(|(x, y)| u32::from(x.abs_diff(*y)))
+                    .sum::<u32>();
+                if *sum > limit {
+                    return false;
+                }
+            }
+        }
+    }
+    true
 }
 
 fn complete(path: &Path) -> bool {
@@ -390,6 +464,7 @@ fn complete(path: &Path) -> bool {
 
 fn render_paths(description: &Description, key: &Key, batch: &Batch) -> Vec<RenderedStep> {
     let clips = batch.output(&key.file("clips", 0, "clips"));
+    let has_opening = complete(&clips.join(OPENING)) && complete(&clips.join(SAME_START));
     description
         .steps
         .iter()
@@ -400,7 +475,7 @@ fn render_paths(description: &Description, key: &Key, batch: &Batch) -> Vec<Rend
             RenderedStep {
                 name: info.name.clone(),
                 frame_cached: complete(&frame),
-                clip_cached: complete(&clip),
+                clip_cached: has_opening && complete(&clip),
                 frame,
                 clip,
             }
@@ -409,6 +484,12 @@ fn render_paths(description: &Description, key: &Key, batch: &Batch) -> Vec<Rend
 }
 
 fn stage_clips(slide: &RenderedSlide, out: &Path, reply: &Value) -> Result<(), Error> {
+    let opening = out.join(OPENING);
+    if reply["opening"] != json!(opening) || !complete(&opening) {
+        return Err(Error::Protocol(format!("missing opening for {}", slide.id)));
+    }
+    let same = same_picture(&opening, &slide.steps[0].frame)?;
+    fs::write(out.join(SAME_START), same.to_string())?;
     let clips = reply["clips"]
         .as_array()
         .filter(|clips| clips.len() == slide.steps.len())
@@ -429,6 +510,88 @@ fn stage_clips(slide: &RenderedSlide, out: &Path, reply: &Value) -> Result<(), E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn threshold_is_strict_and_counts_only_actual_rows_in_the_bottom_tile() {
+        let a = vec![0; 1920 * 1080 * 3];
+        let mut b = a.clone();
+        let (rows, _) = b.as_chunks_mut::<{ 1920 * 3 }>();
+        for row in &mut rows[1040..] {
+            row[80 * 3..160 * 3].fill(2);
+        }
+        assert!(same_tiles(&a, &b));
+        b[(1040 * 1920 + 80) * 3] += 1;
+        assert!(!same_tiles(&a, &b));
+    }
+
+    fn cached_slide(root: &Path, id: &str, opening: u8, held: u8) -> RenderedSlide {
+        let dir = root.join(id);
+        fs::create_dir(&dir).unwrap();
+        let frame = dir.join("start.png");
+        let picture = |value| image::RgbImage::from_pixel(1920, 1080, image::Rgb([value; 3]));
+        picture(held).save(&frame).unwrap();
+        picture(opening).save(dir.join(OPENING)).unwrap();
+        let slide = RenderedSlide {
+            id: id.into(),
+            back_to_opening: false,
+            steps: vec![RenderedStep {
+                name: "start".into(),
+                frame,
+                clip: dir.join("start.mp4"),
+                frame_cached: true,
+                clip_cached: true,
+            }],
+        };
+        let source = dir.join("0.mp4");
+        fs::write(&source, b"clip").unwrap();
+        stage_clips(
+            &slide,
+            &dir,
+            &json!({
+                "opening": dir.join(OPENING),
+                "clips": [{"step": "start", "file": source}]
+            }),
+        )
+        .unwrap();
+        slide
+    }
+
+    #[test]
+    fn edited_predecessor_changes_back_without_rebuilding_the_next_slide() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut slides = [
+            cached_slide(dir.path(), "previous", 0, 0),
+            cached_slide(dir.path(), "next", 0, 255),
+        ];
+        set_openings(&mut slides).unwrap();
+        assert!(!slides[0].back_to_opening);
+        assert!(!slides[1].back_to_opening);
+        slides[0] = cached_slide(dir.path(), "edited", 0, 100);
+        set_openings(&mut slides).unwrap();
+        assert!(slides[0].back_to_opening);
+        assert!(slides[1].back_to_opening);
+
+        // A later step, not the start, now ends on the next opening.
+        let mut last = cached_slide(dir.path(), "last", 100, 0);
+        slides[0].steps.append(&mut last.steps);
+        set_openings(&mut slides).unwrap();
+        assert!(!slides[1].back_to_opening);
+    }
+
+    #[test]
+    fn reordered_cached_slides_use_the_new_predecessor() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut slides = [
+            cached_slide(dir.path(), "a", 0, 0),
+            cached_slide(dir.path(), "b", 255, 255),
+            cached_slide(dir.path(), "c", 0, 255),
+        ];
+        set_openings(&mut slides).unwrap();
+        assert!(slides[2].back_to_opening);
+        slides.swap(0, 1);
+        set_openings(&mut slides).unwrap();
+        assert!(!slides[2].back_to_opening);
+    }
 
     #[test]
     fn failed_setup_is_attempted_only_once() {
@@ -476,6 +639,8 @@ mod tests {
             let clips = cache.join(key.file("clips", 0, "clips"));
             fs::create_dir(&clips).unwrap();
             fs::write(clips.join(key.file("clips", 0, "mp4")), b"clip").unwrap();
+            fs::write(clips.join(OPENING), b"opening").unwrap();
+            fs::write(clips.join(SAME_START), "true").unwrap();
         }
         let options = Options {
             quality: Quality::Final,

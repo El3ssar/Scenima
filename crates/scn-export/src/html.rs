@@ -15,13 +15,15 @@ use tempfile::NamedTempFile;
 pub(crate) struct Slide {
     id: String,
     title: String,
+    #[serde(default)]
+    back_to_opening: bool,
     steps: Vec<Value>,
 }
 
 pub(crate) fn write(
     path: &Path,
     title: &str,
-    slides: Vec<Slide>,
+    mut slides: Vec<Slide>,
     rendered: &[RenderedSlide],
 ) -> Result<Report, Error> {
     if slides.len() != rendered.len()
@@ -35,6 +37,10 @@ pub(crate) fn write(
         })
     {
         return Err(Error::StepsChanged);
+    }
+
+    for (slide, clips) in slides.iter_mut().zip(rendered) {
+        slide.back_to_opening = clips.back_to_opening;
     }
 
     // A literal </script> closes even an application/json element.
@@ -108,6 +114,7 @@ mod tests {
         };
         let mut rendered = [RenderedSlide {
             id: "a".into(),
+            back_to_opening: true,
             steps: vec![step("start"), step("end")],
         }];
         let title = "</script><script>alert(1)</script>";
@@ -125,6 +132,7 @@ mod tests {
         let data = page.split_once(r#"id="scenima-deck">"#).unwrap().1;
         let table: Value = serde_json::from_str(data.split_once("</script>").unwrap().0).unwrap();
         assert_eq!(table["title"], title);
+        assert_eq!(table["slides"][0]["back_to_opening"], true);
         let clips: Vec<_> = page
             .split("data:video/mp4;base64,")
             .skip(1)

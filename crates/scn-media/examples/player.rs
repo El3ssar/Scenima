@@ -58,12 +58,15 @@ fn main() -> Result<()> {
         },
     )?;
 
-    let mut player = StepPlayer::new(report.descriptions.iter().map(|slide| {
-        slide.steps.iter().map(|step| Step {
-            autoplay: step.autoplay,
-            animated: step.animated,
-        })
-    }))
+    let mut player = StepPlayer::with_openings(report.descriptions.iter().zip(&report.slides).map(
+        |(slide, rendered)| {
+            let steps = slide.steps.iter().map(|step| Step {
+                autoplay: step.autoplay,
+                animated: step.animated,
+            });
+            (steps, rendered.back_to_opening)
+        },
+    ))
     .context("deck has no steps")?;
     fs::create_dir_all(&dump)?;
     let mut events = Vec::new();

@@ -25,6 +25,7 @@ pub enum Phase {
 struct Entry {
     slide: usize,
     step: usize,
+    back_to_opening: bool,
     phase: Phase,
 }
 
@@ -37,15 +38,23 @@ pub struct StepPlayer {
 impl StepPlayer {
     /// Enter the first available start. A deck without steps has no player.
     pub fn new(slides: impl IntoIterator<Item = impl IntoIterator<Item = Step>>) -> Option<Self> {
+        Self::with_openings(slides.into_iter().map(|steps| (steps, false)))
+    }
+
+    /// Each slide supplies its steps and the report's back_to_opening flag.
+    pub fn with_openings<S: IntoIterator<Item = Step>>(
+        slides: impl IntoIterator<Item = (S, bool)>,
+    ) -> Option<Self> {
         // Flatten once so either direction crosses slide boundaries and
         // skips empty slides while preserving the original manifest indices.
         let mut entries = Vec::new();
-        for (slide, steps) in slides.into_iter().enumerate() {
+        for (slide, (steps, back_to_opening)) in slides.into_iter().enumerate() {
             for (step, flags) in steps.into_iter().enumerate() {
                 entries.push(Entry {
                     slide,
                     step,
                     phase: flags.entry(),
+                    back_to_opening: step == 0 && back_to_opening,
                 });
             }
         }
@@ -82,7 +91,9 @@ impl StepPlayer {
     }
 
     pub fn back(&mut self) {
-        if self.current > 0 {
+        if self.phase != Phase::First && self.entries[self.current].back_to_opening {
+            self.phase = Phase::First;
+        } else if self.current > 0 {
             self.current -= 1;
             self.phase = Phase::Held;
         }
@@ -161,6 +172,39 @@ mod tests {
         assert_eq!(p.state(), (2, 0, First));
         p.back();
         assert_eq!(p.state(), (0, 1, Held));
+    }
+
+    #[test]
+    fn back_shows_opening_once_then_crosses_to_previous_slide() {
+        for held in [false, true] {
+            let mut p = StepPlayer::with_openings([([AUTO], false), ([AUTO], true)]).unwrap();
+            p.clip_ended();
+            p.advance();
+            if held {
+                p.clip_ended();
+            }
+            p.back();
+            p.clip_ended();
+            assert_eq!(p.state(), (1, 0, First));
+            p.back();
+            assert_eq!(p.state(), (0, 0, Held));
+            p.back();
+            assert_eq!(p.state(), (0, 0, Held));
+        }
+    }
+
+    #[test]
+    fn first_slide_can_replay_its_start_but_later_steps_back_up_normally() {
+        let mut p = StepPlayer::with_openings([([AUTO, AUTO], true)]).unwrap();
+        p.back();
+        p.back();
+        assert_eq!(p.state(), (0, 0, First));
+        p.advance();
+        assert_eq!(p.state(), (0, 0, Playing));
+        p.clip_ended();
+        p.advance();
+        p.back();
+        assert_eq!(p.state(), (0, 0, Held));
     }
 
     #[test]

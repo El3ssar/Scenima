@@ -21,12 +21,15 @@ pub enum Update {
 }
 
 pub fn player(report: &Report) -> Result<StepPlayer> {
-    StepPlayer::new(report.descriptions.iter().map(|s| {
-        s.steps.iter().map(|m| Step {
-            autoplay: m.autoplay,
-            animated: m.animated,
-        })
-    }))
+    StepPlayer::with_openings(report.descriptions.iter().zip(&report.slides).map(
+        |(slide, rendered)| {
+            let steps = slide.steps.iter().map(|step| Step {
+                autoplay: step.autoplay,
+                animated: step.animated,
+            });
+            (steps, rendered.back_to_opening)
+        },
+    ))
     .context("no steps")
 }
 
