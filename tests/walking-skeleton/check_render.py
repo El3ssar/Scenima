@@ -1,0 +1,135 @@
+"""W3 render acceptance: the render tool caches frames and per-step clips by content (README "Rendering"): a second
+run is all cached, an edit invalidates exactly what it should, the visible step's frame comes first, and a failing
+slide caches nothing. Run with py.sh."""
+import atexit
+import pathlib
+import re
+import shutil
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from common import (FIXTURES, RENDER, RUNTIME, build_deck, cleanup, deck_source, fail, ok, run, command,
+                    shared_home, tempdir, tool)
+
+SLIDES = {"optima": 3, "zero_input": 2}      # steps per slide in the ported deck
+
+
+def files(folder):
+    return {p for p in pathlib.Path(folder).rglob("*") if p.is_file()}
+
+
+def render(cache, deck, *extra):
+    res = tool(RENDER, "--home", home, "--cache", cache, deck, "--quality", "draft", *extra)
+    if not isinstance(res, dict) or not isinstance(res.get("slides"), list) or not isinstance(res.get("order"), list):
+        fail(f"render printed {str(res)[:300]}, expected slides and order")
+    return res
+
+
+def states(res, want=SLIDES):
+    """{slide: [(frame_cached, clip_cached)...]}, after checking every wanted slide's steps have their files."""
+    out = {}
+    for s in res["slides"]:
+        out[s.get("id")] = s.get("steps") or []
+    for sid, n in want.items():
+        steps = out.get(sid)
+        if steps is None or len(steps) != n:
+            fail(f"render: slide {sid} has {None if steps is None else len(steps)} steps in the output, expected {n}")
+        for st in steps:
+            for kind in ("frame", "clip"):
+                if not st.get(kind) or not pathlib.Path(st[kind]).is_file():
+                    fail(f"render: {sid} {st.get('name')}: no {kind} file at {st.get(kind)!r}")
+                if not isinstance(st.get(f"{kind}_cached"), bool):
+                    fail(f"render: {sid} {st.get('name')}: {kind}_cached is {st.get(f'{kind}_cached')!r}")
+    return {sid: [(st["frame_cached"], st["clip_cached"]) for st in out[sid]] for sid in want}
+
+
+def expect(res, what, want=SLIDES, **cached):
+    got = states(res, want)
+    for sid, value in cached.items():
+        if any(pair != (value, value) for pair in got[sid]):
+            fail(f"{what}: {sid} (frame_cached, clip_cached) per step are {got[sid]}, expected all {value}")
+
+
+def rebuild(edit):
+    edit()
+    build_deck(deck, source=src)
+
+
+def append(path, data):
+    with open(path, "ab") as f:
+        f.write(data)
+
+
+home = shared_home()
+tool(RUNTIME, "install", "--home", home)
+work = tempdir("render")
+atexit.register(cleanup, work)
+src = work / "src"
+shutil.copytree(deck_source(), src)
+deck = work / "deck.scn"
+build_deck(deck, source=src)
+cache = work / "cache"
+
+res = render(cache, deck)
+expect(res, "first run", optima=False, zero_input=False)
+ok(f"first run renders every step's frame and clip, nothing cached ({res.get('ms')} ms)")
+res = render(cache, deck)
+expect(res, "second run", optima=True, zero_input=True)
+if not isinstance(res.get("ms"), (int, float)) or res["ms"] >= 3000:
+    fail(f"second run took {res.get('ms')!r} ms, expected under 3000 (all cached)")
+ok(f"second run is all cached ({res['ms']} ms)")
+
+rebuild(lambda: append(src / "slides" / "optima.py", b"\n# edited by check_render\n"))
+expect(render(cache, deck), "after editing optima.py", optima=False, zero_input=True)
+ok("editing optima's code re-renders optima only")
+
+libs = sorted((src / "lib").rglob("*.py")) if (src / "lib").is_dir() else []
+if not libs:
+    fail(f"{deck_source()} has no lib/*.py")
+rebuild(lambda: append(libs[0], b"\n# edited by check_render\n"))
+expect(render(cache, deck), f"after editing {libs[0].relative_to(src)}", optima=False, zero_input=False)
+ok(f"editing {libs[0].relative_to(src)} re-renders every slide")
+
+csvs = sorted((src / "assets").rglob("*.csv")) if (src / "assets").is_dir() else []
+if not csvs:
+    fail(f"{deck_source()} has no assets/**/*.csv")
+rebuild(lambda: append(csvs[0], b"\n"))
+expect(render(cache, deck, "--slide", "optima"), f"after changing {csvs[0].relative_to(src)}",
+       want={"optima": 3}, optima=False)
+ok(f"changing {csvs[0].relative_to(src)} re-renders optima")
+
+theme = src / "theme.toml"
+text = theme.read_text() if theme.is_file() else ""
+match = re.search(r'"#([0-9A-Fa-f]{6})"', text)
+if not match:
+    fail(f"{deck_source()}/theme.toml has no colour \"#RRGGBB\"")
+colour = "#000001" if match.group(1).upper() != "000001" else "#000002"
+rebuild(lambda: theme.write_text(text[:match.start()] + f'"{colour}"' + text[match.end():]))
+expect(render(cache, deck, "--slide", "optima"), "after changing a theme colour", want={"optima": 3}, optima=False)
+ok("changing a theme colour re-renders optima")
+
+res = render(work / "cache-visible", deck, "--visible", "zero_input:1")
+states(res)
+if not res["order"] or res["order"][0] != "frame zero_input 1":
+    fail(f"with --visible zero_input:1 the jobs finished in order {res['order'][:4]}..., expected "
+         "'frame zero_input 1' first")
+ok("--visible zero_input:1 finishes that frame first")
+
+broken = work / "broken-src"
+(broken / "slides").mkdir(parents=True)
+shutil.copyfile(FIXTURES / "broken.py", broken / "slides" / "broken.py")
+if theme.is_file():
+    shutil.copyfile(theme, broken / "theme.toml")
+broken_deck = work / "broken.scn"
+build_deck(broken_deck, source=broken)
+before = files(cache)
+proc = run(command(*RENDER) + ["--home", str(home), "--cache", str(cache), str(broken_deck), "--quality", "draft"],
+           check=False)
+if proc.returncode == 0:
+    fail(f"rendering a slide that raises exited 0: {proc.stdout[-300:]}")
+gained = sorted(str(p) for p in files(cache) - before)
+if gained:
+    fail(f"a failed render left files in the cache: {gained[:5]}")
+ok(f"a failing slide exits {proc.returncode} and caches nothing")
+
+print("render ok")

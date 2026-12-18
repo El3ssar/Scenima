@@ -1,0 +1,109 @@
+"""A stand-in for `scenima export DECK.scn --html OUT.html [--home H]` (README "HTML export"), for the negative
+controls. The step table comes from the runtime tool's deck.load (WS_RUNTIME), the videos from the render tool's
+final clips (WS_RENDER), the trust store is HOME/trust.json as fake_scn_tool writes it. FAKE_MODE picks a flaw:
+good, external (a script loaded from https://), missingvideo (one step has no video), table (the step table lacks
+autoplay), untrusted (exports an untrusted deck)."""
+import base64
+import json
+import os
+import pathlib
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+MODE = os.environ.get("FAKE_MODE", "good")
+
+PLAYER = """
+const deck = JSON.parse(document.getElementById("scenima-deck").textContent);
+const steps = [];
+deck.slides.forEach((s, si) => s.steps.forEach((st, k) => steps.push({si, k, st})));
+const videos = Array.from(document.querySelectorAll("video"));
+let at = 0, phase = "first";
+function enter(i, held) {
+  videos.forEach((v, j) => { v.hidden = j !== i; if (j !== i) v.pause(); });
+  at = i;
+  const v = videos[i], st = steps[i].st;
+  if (held) { phase = "held"; v.currentTime = v.duration || 0; return; }
+  v.currentTime = 0;
+  if (st.autoplay || !st.animated) { phase = "playing"; v.play(); } else { phase = "first"; }
+}
+videos.forEach(v => v.addEventListener("ended", () => { phase = "held"; }));
+function next() {
+  const v = videos[at];
+  if (phase === "first") { phase = "playing"; v.play(); }
+  else if (phase === "playing") { v.pause(); v.currentTime = v.duration; phase = "held"; }
+  else if (at + 1 < steps.length) enter(at + 1, false);
+}
+function back() { if (at > 0) enter(at - 1, true); }
+document.addEventListener("keydown", e => {
+  if (e.key === " " || e.key === "ArrowRight") next();
+  else if (e.key === "ArrowLeft") back();
+  else if (e.key === "f" || e.key === "F") document.documentElement.requestFullscreen();
+});
+enter(0, false);
+"""
+
+
+def die(msg):
+    sys.stderr.write(msg + "\n")
+    sys.exit(1)
+
+
+def tool(env_name, *args):
+    argv = shlex.split(os.environ[env_name]) + [str(a) for a in args]
+    proc = subprocess.run(argv, capture_output=True, text=True, env=dict(os.environ, FAKE_MODE="good"))
+    if proc.returncode != 0:
+        die(f"{argv} failed: {proc.stderr[-2000:]}")
+    return json.loads(proc.stdout)
+
+
+def main(argv):
+    opt, pos, i = {}, [], 0
+    while i < len(argv):
+        if argv[i].startswith("--"):
+            opt[argv[i][2:]] = argv[i + 1]
+            i += 2
+        else:
+            pos.append(argv[i])
+            i += 1
+    deck, out = pos[0], pathlib.Path(opt["html"])
+    home = pathlib.Path(opt.get("home") or os.environ["SCENIMA_HOME"])
+    info = tool("WS_SCN_TOOL", "info", deck)
+    store = home / "trust.json"
+    entries = json.loads(store.read_text()) if store.exists() else []
+    if {"deck_id": info["deck_id"], "executable_hash": info["executable_hash"]} not in entries and MODE != "untrusted":
+        die(f"deck {info['deck_id']} is not trusted here: its code can't run")
+    folder = pathlib.Path(tempfile.mkdtemp(prefix="fake-export-"))
+    try:
+        tool("WS_SCN_TOOL", "extract", deck, folder)
+        slides = tool("WS_RUNTIME", "call", "--home", home, "deck.load", json.dumps({"dir": str(folder)}))["slides"]
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    rendered = tool("WS_RENDER", "--home", home, "--cache", home / "cache-export", deck, "--quality", "final")
+    clips = {(s["id"], st["name"]): st["clip"] for s in rendered["slides"] for st in s["steps"]}
+    table = {"title": info["title"], "slides": [
+        {"id": s["id"], "title": s.get("title", ""),
+         "steps": [{k: v for k, v in st.items() if not (MODE == "table" and k == "autoplay")} for st in s["steps"]]}
+        for s in slides]}
+    videos = []
+    for s in slides:
+        for st in s["steps"]:
+            if MODE == "missingvideo" and (s["id"], st["name"]) == (slides[-1]["id"], s["steps"][-1]["name"]):
+                continue
+            data = base64.b64encode(pathlib.Path(clips[(s["id"], st["name"])]).read_bytes()).decode()
+            videos.append(f'<video muted playsinline preload="auto" hidden src="data:video/mp4;base64,{data}"></video>')
+    extra = '<script src="https://cdn.example.com/player.js"></script>\n' if MODE == "external" else ""
+    page = (f'<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>{info["title"]}</title>\n'
+            '<style>body{margin:0;background:#000}video{width:100vw;height:100vh;object-fit:contain}</style>\n'
+            f'{extra}</head><body>\n'
+            f'<script type="application/json" id="scenima-deck">{json.dumps(table)}</script>\n'
+            + "\n".join(videos) + f"\n<script>{PLAYER}</script>\n</body></html>\n")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(page, encoding="utf-8")
+    print(json.dumps({"path": str(out), "bytes": out.stat().st_size, "videos": len(videos) + (MODE == "missingvideo")}))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
