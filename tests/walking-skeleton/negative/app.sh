@@ -8,7 +8,7 @@ export WS_DECK_SOURCE="$src" WS_WORK="$tmp/ws-work" \
        WS_RUNTIME="$py $here/fakes/fake_runtime.py" WS_RENDER="$py $here/fakes/fake_render.py" \
        WS_APP="$py $here/fakes/fake_app.py"
 expect pass "app good" env FAKE_MODE=good $py "$here/check_app.py"
-for flaw in trustall windowed backplays noframe; do
+for flaw in trustall windowed backplays noframe idonly installs; do
     expect fail "app $flaw" env FAKE_MODE=$flaw $py "$here/check_app.py"
 done
 unset WS_DECK_SOURCE WS_WORK WS_RUNTIME WS_RENDER WS_APP

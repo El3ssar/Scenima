@@ -202,12 +202,14 @@ spy_log = tmp / "uv-calls.log"
 spy = tmp / "uv-spy.sh"
 spy.write_text(f"#!/bin/sh\necho \"$@\" >> '{spy_log}'\nexit 1\n")
 spy.chmod(0o755)
+# The store knows this deck (same id) with the code it had before the change elsewhere: trust must need both.
+common.tool(common.SCN_TOOL, "trust", deck, "--home", bare)
 events = automate("untrusted", [{"open": str(changed)}, {"select": ["zero_input", 1]},
                                 {"present": display["id"]}, {"sleep_ms": 3000}, {"quit": True}],
                   env={"SCENIMA_HOME": str(bare), "SCENIMA_UV": str(spy)})
 if spy_log.exists():
     fail(f"changed deck: the app called uv: {spy_log.read_text()[:300]}")
-touched = sorted(p.name for p in bare.iterdir() if p.name in ("runtime", "cache"))
+touched = sorted(p.name for p in bare.iterdir() if p.name in ("runtime", "cache"))  # trust.json is ours
 if touched:
     fail(f"changed deck: the app made {touched} in its home; an untrusted deck needs neither")
 opened = only(events, "deck_opened", "changed deck")

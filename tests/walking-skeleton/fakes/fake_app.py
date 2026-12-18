@@ -165,6 +165,13 @@ class App:
             info = tool("WS_SCN_TOOL", "info", self.deck)
             _, entries = self.store()
             known = {"deck_id": info["deck_id"], "executable_hash": info["executable_hash"]} in entries
+            if MODE == "idonly":
+                known = any(e["deck_id"] == info["deck_id"] for e in entries)
+            if MODE == "installs" and not known:      # quietly prepares a runtime for an untrusted deck
+                uv = os.environ.get("SCENIMA_UV")
+                if uv:
+                    subprocess.run([uv, "sync"], capture_output=True)
+                (self.home / "runtime").mkdir(parents=True, exist_ok=True)
             self.opened(info, known or MODE == "trustall")
             if self.trusted:
                 self.start_worker()
