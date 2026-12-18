@@ -84,6 +84,7 @@ for s in slides:
 # ── the player tool ──────────────────────────────────────────────────────────
 p = model.Presenter(slides)
 keys = ["back"]                                    # at the very start
+p.press("back")
 while not (p.s == target and p.k == 0 and p.phase == "held"):
     key = "wait" if p.phase == "playing" else "next"
     keys.append(key)
@@ -150,7 +151,7 @@ while not (p.s == target and p.k == 0 and p.phase == "held"):
     p.press("wait")
     app_keys.append("right")
 app_keys += ["left", "left"]
-actions = [{"open": str(DECK)}, {"wait_for": "frame_shown", "timeout_ms": 1_500_000},
+actions = [{"open": str(DECK)}, {"wait_for": "deck_ready", "timeout_ms": 1_500_000},
            {"present": display}, {"wait_for": "present_started", "timeout_ms": 60000}, {"sleep_ms": CLIP_MS}]
 for k in app_keys:
     actions += [{"key": k}, {"sleep_ms": CLIP_MS}]

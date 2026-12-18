@@ -122,7 +122,7 @@ if zero is None or len(zero["steps"]) < 2:
 keys = ["right", "space", "right", "space", "right", "right", "left", "left"]  # through to the end, then back twice
 actions = [{"open": str(deck)}, {"select": ["zero_input", 1]},
            {"wait_for": "frame_shown", "timeout_ms": LONG},
-           {"present": display["id"]}, {"wait_for": "present_started", "timeout_ms": 60000},
+           {"present": display["id"]}, {"wait_for": "present_started", "timeout_ms": LONG},
            {"sleep_ms": CLIP_MS}]
 for k in keys:
     actions += [{"key": k}, {"sleep_ms": CLIP_MS}]
