@@ -1,4 +1,4 @@
-use scn_core::{Deck, Error, trust};
+use scn_core::{Deck, Error};
 use serde_json::json;
 use std::fs::{self, File};
 use std::io::Write;
@@ -46,19 +46,6 @@ fn round_trip_and_extract() {
     ] {
         assert_eq!(fs::read(worker.join(name)).unwrap(), data);
     }
-}
-
-#[test]
-fn trust_requires_the_same_id_and_code() {
-    let home = tempdir().unwrap();
-    let mut deck = Deck::create("A");
-    assert!(!trust::is_trusted_in(&home, &deck).unwrap());
-    trust::record_in(&home, &deck).unwrap();
-    assert!(!trust::is_trusted_in(&home, &Deck::create("A")).unwrap());
-    deck.add_asset("logo", b"data").unwrap();
-    assert!(trust::is_trusted_in(&home, &deck).unwrap());
-    deck.set_lib("main.py", b"x = 1").unwrap();
-    assert!(!trust::is_trusted_in(&home, &deck).unwrap());
 }
 
 fn hand(path: &Path, manifest: Option<&[u8]>, extra: Option<&str>) -> scn_core::Result<Deck> {

@@ -1,4 +1,4 @@
-use scn_core::{Deck, trust};
+use scn_core::Deck;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -109,10 +109,6 @@ fn run(args: &[&str]) -> Result<Value> {
             Deck::open(path)?.save(out)?;
             Ok(json!({"path":out}))
         }
-        ["trust", path, "--home", home] => Ok(serde_json::to_value(trust::record_in(
-            home,
-            &Deck::open(path)?,
-        )?)?),
         _ => Err("invalid scn_tool command or arguments".into()),
     }
 }

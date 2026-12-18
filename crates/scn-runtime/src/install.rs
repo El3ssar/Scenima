@@ -8,7 +8,7 @@ use std::{
 include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
 
 pub fn home() -> Result<PathBuf, Error> {
-    scn_core::trust::home().map_err(|_| Error::Home)
+    scn_core::known::home().map_err(|_| Error::Home)
 }
 
 #[derive(Clone, Debug)]

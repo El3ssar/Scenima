@@ -1,7 +1,7 @@
-//! Offline HTML presentations built from a trusted deck's final renders.
+//! Offline HTML presentations built from a deck's final renders.
 mod html;
 
-use scn_core::{Deck, trust};
+use scn_core::Deck;
 use scn_runtime::render::{Options, Quality, Renderer};
 use serde::Serialize;
 use std::{
@@ -12,8 +12,6 @@ use std::{
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("cannot export an untrusted deck")]
-    Untrusted,
     #[error("HTML output would overwrite the source deck")]
     SameFile,
     #[error("step list changed during rendering")]
@@ -35,12 +33,9 @@ pub struct Report {
     pub videos: usize,
 }
 
-/// Check and extract the same in-memory snapshot, even if the source changes.
+/// Render and export the same in-memory snapshot, even if the source changes.
 pub fn export_html(source: &Path, output: &Path, home: &Path) -> Result<Report, Error> {
     let deck = Deck::open(source)?;
-    if !trust::is_trusted_in(home, &deck)? {
-        return Err(Error::Untrusted);
-    }
     if output.try_exists()? && source.canonicalize()? == output.canonicalize()? {
         return Err(Error::SameFile);
     }

@@ -53,6 +53,7 @@ enum Action {
     New { new_deck: PathBuf, title: String },
     Import { import_slide: PathBuf },
     Open { open: PathBuf },
+    Dismiss { dismiss_notice: bool },
     Select { select: (String, usize) },
     Present { present: u64 },
     Key { key: Key },
@@ -116,6 +117,10 @@ impl Script {
                     Action::New { new_deck, title } => editor.create(new_deck, title, cx),
                     Action::Open { open } => editor.open(open, cx),
                     Action::Import { import_slide } => editor.import(import_slide, cx),
+                    Action::Dismiss { dismiss_notice } => {
+                        ensure!(dismiss_notice, "expected dismiss_notice: true");
+                        editor.dismiss_notice(cx)
+                    }
                     Action::Select { select } => editor.select(select, cx),
                     Action::Present { present } => editor.present(present.into(), cx),
                     _ => bail!("unexpected action"),
@@ -137,10 +142,11 @@ fn accepts_script_actions_and_rejects_ambiguous_commands() {
         {"key":"space"},
         {"sleep_ms":100},
         {"key":"escape"},
+        {"dismiss_notice":true},
         {"quit":true}
     ]))
     .unwrap();
-    assert_eq!(script.0.len(), 9);
+    assert_eq!(script.0.len(), 10);
     assert!(serde_json::from_str::<Script>(r#"[{"key":"escape","quit":true}]"#).is_err());
     assert!(serde_json::from_str::<Script>(r#"[{"key":"unknown"}]"#).is_err());
 }
