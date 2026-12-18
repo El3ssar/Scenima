@@ -39,6 +39,15 @@ SLIDES = {
         "notes": {"start": "The state update at spectral radius 1.5; the input is set to zero and drops out.",
                   "activity": "The equation and rho = 1.5 move to the header; the activity of the zero-input reservoir."},
     },
+    "Hello": {
+        "title": "Hello",
+        "steps": [step("start", autoplay=True), step("formula", autoplay=True)],
+        "pictures": ["mark", "mark"],
+        "first": None,
+        "box": CLIP_BOX,
+        "frames": [30, 30],
+        "notes": {"start": "Hello.", "formula": "A formula."},
+    },
     "Optima": {
         "title": "Optimal hyperparameters",
         "steps": [step("start", animated=False),
@@ -108,7 +117,10 @@ def picture(name):
     path = MEDIA / f"frame-{key or 'empty'}-{box[0]}-{box[1]}.png"
     if not path.exists():
         im = Image.new("RGB", (W, H), "white")
-        if key:
+        if key == "mark":
+            from PIL import ImageDraw
+            ImageDraw.Draw(im).rectangle((660, 440, 1260, 640), fill=(20, 20, 20))
+        elif key:
             with Image.open(REF / key) as ref:
                 shift = 12 if MODE == "shifted" else 0
                 im.paste(ref.convert("RGB"), (box[0] + shift, box[1] + shift))

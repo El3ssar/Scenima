@@ -192,7 +192,7 @@ In crates/scn-core (library; thiserror for errors), implement exactly the format
 Trust store (module trust): HOME/trust.json, a JSON array of {"deck_id", "executable_hash"}; record(deck), is_trusted(deck) (true only when both match), written atomically. HOME is SCENIMA_HOME or the OS app-data folder (macOS ~/Library/Application Support/Scenima, Linux $XDG_DATA_HOME/scenima).
 Dev tool: the example crates/scn-core/examples/scn_tool.rs with every subcommand of the README's scn_tool table, JSON on stdout only. Unit and integration tests cover round trips, determinism and each rejection.
 Add the crates scn-core needs to [workspace.dependencies] in the root Cargo.toml (zip, sha2, uuid, serde, serde_json, thiserror, toml as needed) and use them with { workspace = true }.
-Files: exactly the task's owns list (split modules as listed; a listed file may stay unused only if empty of code it does not need). Must pass fmt, clippy -D warnings, tests, and the format check (tests/walking-skeleton/check_format.py)."""
+Deck::create writes the default theme.toml given in the README. Files: exactly the task's owns list (split modules as listed; a listed file may stay unused only if empty of code it does not need). Must pass fmt, clippy -D warnings, tests, and the format check (tests/walking-skeleton/check_format.py)."""
 checks = ["fmt", "clippy", "test", "format"]
 owns = [
   "Cargo.toml",
@@ -380,7 +380,7 @@ context = ["docs/design.md", "AGENTS.md", "tests/walking-skeleton/README.md", "t
 [[tasks]]
 id = "cleanup"
 goal = """Remove the risk-spikes code now that its findings live in docs/design.md and docs/spikes/.
-Delete spikes/ (reader, worker, decode, editor) and tests/risk-spikes/, take their entries out of the root Cargo.toml (members and any workspace dependency nothing uses any more) and regenerate Cargo.lock. Keep docs/spikes/. The workspace members are then exactly crates/scn-core, crates/scn-runtime, crates/scn-media, crates/scn-export and crates/scenima. Update tests/foundation/check_workspace.py only if it names a spike (it must still pass). Nothing outside spikes/, tests/risk-spikes/, Cargo.toml, Cargo.lock and that check may change.
+Delete spikes/ (reader, worker, decode, editor) and tests/risk-spikes/, take their entries out of the root Cargo.toml (members and any workspace dependency nothing uses any more) and regenerate Cargo.lock. Keep docs/spikes/. The workspace members are then exactly crates/scn-core, crates/scn-runtime, crates/scn-media, crates/scn-export and crates/scenima. Update tests/foundation/check_workspace.py to the five crates, keeping its other rules (edition 2024 everywhere, the pinned toolchain, gpui pinned exactly and used only by crates/scenima, Cargo.lock locking gpui, scn-core with a public function and a unit test, anywhere under crates/scn-core/src); it must pass. Nothing outside spikes/, tests/risk-spikes/, Cargo.toml, Cargo.lock and that check may change.
 Must pass fmt, clippy -D warnings, tests, and the cleanup check (tests/walking-skeleton/check_cleanup.py)."""
 checks = ["fmt", "clippy", "test", "cleanup"]
 after = ["export"]

@@ -61,6 +61,7 @@ folder = tmp / "deck"
 common.tool(common.SCN_TOOL, "extract", deck, folder)
 loaded = common.tool(common.RUNTIME, "call", "--home", HOME, "deck.load", json.dumps({"dir": str(folder)}))["slides"]
 steps = [(s["id"], st["name"]) for s in loaded for st in s["steps"]]
+index = {(s["id"], st["name"]): k for s in loaded for k, st in enumerate(s["steps"])}  # render_frame takes indices
 ok(f"deck built and trusted: {len(steps)} steps in {len(loaded)} slides")
 
 out = tmp / "defense.html"
@@ -125,7 +126,7 @@ for i, ((slide, step), data) in enumerate(zip(steps, videos)):
     last = common.image(common.clip_frame(clip, "last", tmp / f"video-{i}.last.png"))
     frame = tmp / f"frame-{i}.png"
     common.tool(common.RUNTIME, "call", "--home", HOME, "render_frame",
-                json.dumps({"dir": str(folder), "slide": slide, "step": step, "out": str(frame)}))
+                json.dumps({"dir": str(folder), "slide": slide, "step": index[slide, step], "out": str(frame)}))
     common.same_picture(last, common.image(frame), f"video {i}: last frame vs render_frame of {slide}.{step} "
                         "(videos are matched to steps in step-table order)", 4, 20)
 ok(f"{len(videos)} videos: H.264 1920x1080 30 fps, each ending on its step's frame")

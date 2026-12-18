@@ -49,4 +49,6 @@ if not override:
     if set(names) != PACKAGES or len(names) != len(PACKAGES):
         fail(f"cargo metadata lists packages {names}, expected exactly {sorted(PACKAGES)}")
     ok("cargo metadata lists exactly the five packages")
+    run(["sh", "tests/foundation/py.sh", "tests/foundation/check_workspace.py"], timeout=120)
+    ok("the foundation workspace check passes for the five crates")
 print("cleanup ok")

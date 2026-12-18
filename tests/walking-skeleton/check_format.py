@@ -306,6 +306,11 @@ try:
     if slide_keys(cinfo.get("slides")) != [] or lib_names(cinfo) != [] or cinfo.get("assets") != {}:
         fail(f"create must give an empty deck, info says {cinfo}")
     check_written(fresh, "create")
+    default_theme = (b'[colors]\nBG = "#FFFFFF"\nINK = "#14213D"\nTEXT = "#2B2D42"\nMUTED = "#8D99AE"\n\n'
+                     b'[fonts]\nBODY = "Avenir Next"\n')
+    with zipfile.ZipFile(fresh) as z:
+        if z.read("theme.toml") != default_theme:
+            fail(f"create: theme.toml is {z.read('theme.toml')!r}, expected the README's default theme")
     added = tool(SCN_TOOL, "import-slide", fresh, SRC / "slides" / "alpha.py")
     if slide_keys(added.get("added")) != want_slides[:2]:
         fail(f"import-slide alpha.py added {added.get('added')}, expected {want_slides[:2]}")

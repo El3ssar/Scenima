@@ -16,7 +16,7 @@ A `.scn` is one zip file. Entries, in this order:
 | Entry | Content |
 |---|---|
 | `manifest.json` | `{"format": "scn", "version": 0, "deck_id": UUID, "title": STR, "slides": [{"id", "file", "class"}...], "assets": {LOGICAL_PATH: SHA256}}` |
-| `theme.toml` | the theme: `[colors]` NAME = "#RRGGBB", `[fonts]` NAME = "Family" |
+| `theme.toml` | the theme: `[colors]` NAME = "#RRGGBB", `[fonts]` NAME = "Family"; `BG` is the frame background |
 | `editor.json` | the editor sidecar (`{}` in v0) |
 | `slides/*.py` | slide code, sorted by path |
 | `lib/**/*.py` | the deck's own Python modules (drawings, style, figure scripts), sorted by path |
@@ -24,6 +24,9 @@ A `.scn` is one zip file. Entries, in this order:
 
 - Slides play in `manifest.slides` order. `id` is unique (lowercase, `[a-z0-9_]+`), `file` is the slide's entry,
   `class` the Python class in it. One file may hold several slides.
+- `create` writes this default theme, byte for byte:
+  `[colors]\nBG = "#FFFFFF"\nINK = "#14213D"\nTEXT = "#2B2D42"\nMUTED = "#8D99AE"\n\n[fonts]\nBODY = "Avenir Next"\n`.
+  The worker draws the frame on `BG` (white when absent) and gives every colour as a module constant of `scenima`.
 - Writing is deterministic: every entry is deflated, dated 1980-01-01 00:00:00, mode 0644, no extra fields, and the
   JSON is written with sorted keys and two-space indent. The same deck always gives the same bytes, and
   open-then-save changes no byte.
@@ -77,8 +80,9 @@ stdin and stdout. Every worker answers:
 | `render_clips` | `{"dir", "slide", "quality": "draft"\|"final", "out_dir"}` | `{"clips": [{"step", "file", "frames", "seconds"}...]}` |
 
 `STEP` is `{"name", "seconds", "autoplay", "loop", "transition", "transition_seconds", "animated"}`; the first step
-is named `start`, and `transition` is `null` for a cut. In `render_frame`, `step` is the step's index (0 is
-`start`), as everywhere else in these tools. Object bounds are in px on the 1920 × 1080 frame, `x, y` the top-left
+is named `start`, and `transition` is `null` for a cut. Steps are addressed by index (0 is `start`) in
+`render_frame`, `render --visible`, the automation's `select` and `frame_shown`; events that report a presenting
+state (the player's events, `step_shown`) give the step's name. Object bounds are in px on the 1920 × 1080 frame, `x, y` the top-left
 corner. Errors are JSON-RPC errors with a message, and the worker keeps serving.
 
 `runtime` (`cargo run -p scn-runtime --example runtime --`):

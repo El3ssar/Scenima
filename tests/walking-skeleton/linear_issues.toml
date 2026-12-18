@@ -1,1 +1,9 @@
-# Linear issues for this milestone (team SCE, project "Scenima v1", milestone "walking-skeleton"), filled once created.
+# Linear issues for this milestone (team SCE, project "Scenima v1", milestone "walking-skeleton").
+format = "SCE-107"
+runtime = "SCE-108"
+language = "SCE-109"
+render = "SCE-110"
+player = "SCE-111"
+app = "SCE-112"
+export = "SCE-113"
+cleanup = "SCE-114"

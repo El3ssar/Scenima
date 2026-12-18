@@ -202,6 +202,28 @@ for clip in res.get("clips") or fail("draft render_clips gave no clips"):
     check_clip(clip["file"], 960, 540, f"draft zero_input {clip.get('step')} clip")
 ok("draft clips are 960x540")
 
+# ── a deck made like the app makes one (create, then import-slide) ─────────────
+made = work / "hello.scn"
+tool(SCN_TOOL, "create", made, "--title", "Hello")
+tool(SCN_TOOL, "import-slide", made, FIXTURES / "hello.py")
+hello_dir = work / "hello"
+tool(SCN_TOOL, "extract", made, hello_dir)
+hello = call(home, "deck.load", {"dir": str(hello_dir)})
+if [s.get("id") for s in hello.get("slides", [])] != ["hello"] or \
+        [st.get("name") for st in hello["slides"][0].get("steps", [])] != ["start", "formula"]:
+    fail(f"deck.load of a created deck with hello.py: {str(hello)[:300]}")
+for k in (0, 1):
+    out = work / f"hello-{k}.png"
+    call(home, "render_frame", {"dir": str(hello_dir), "slide": "hello", "step": k, "out": str(out)})
+    img = image(out)
+    if img.shape[:2] != (H, W):
+        fail(f"hello step {k}: frame is {img.shape[1]}x{img.shape[0]}")
+    if tuple(int(v) for v in img[5, 5]) != (255, 255, 255):
+        fail(f"hello step {k}: the background is {img[5, 5]}, expected the default theme's BG #FFFFFF")
+    if float((img.mean(axis=2) < 128).mean()) < 0.002:
+        fail(f"hello step {k}: nothing dark drawn on the frame")
+ok("a deck made with create + import-slide renders hello.py on the default theme")
+
 # ── PORTING.md ───────────────────────────────────────────────────────────────
 porting = deck_source() / "PORTING.md"
 if not porting.is_file():

@@ -31,7 +31,7 @@ class Deck:
     def __init__(self, title="Untitled", deck_id=None):
         self.deck_id = deck_id or str(uuid.uuid4())
         self.title = title
-        self.theme = b'[colors]\nBG = "#FFFFFF"\n'
+        self.theme = b'[colors]\nBG = "#FFFFFF"\nINK = "#14213D"\nTEXT = "#2B2D42"\nMUTED = "#8D99AE"\n\n[fonts]\nBODY = "Avenir Next"\n'
         self.editor = b"{}"
         self.slides = []        # [{"id","file","class"}]
         self.files = {}         # slides/... and lib/... -> bytes
