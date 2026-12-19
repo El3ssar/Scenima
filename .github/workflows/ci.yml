@@ -2,8 +2,25 @@ name: CI
 
 on:
   pull_request:
+    paths-ignore: &ignored-paths
+      - 'docs/**'
+      - '**/*.md'
+      - '.milestone/**'
+      - 'tests/sharing/**'
+      - 'tests/foundation/**'
+      - 'tests/risk-spikes/**'
+      - 'tests/walking-skeleton/*.py'
+      - 'tests/walking-skeleton/*.sh'
+      - 'tests/walking-skeleton/*.toml'
+      - 'tests/walking-skeleton/fakes/**'
+      - 'tests/walking-skeleton/negative/**'
   push:
     branches: [main]
+    paths-ignore: *ignored-paths
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

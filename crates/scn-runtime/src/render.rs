@@ -4,10 +4,11 @@ use crate::{
     cache::{Batch, Key},
     queue::{Job, Queue},
 };
-use scn_core::{Deck, Slide};
+use scn_core::{Deck, RenderSource, Slide};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -219,7 +220,7 @@ impl<'a> Renderer<'a> {
                     if batch.staged(&path).exists() {
                         metadata[i] = Some(path);
                     }
-                    slides[i].steps = render_paths(&descriptions[i], &key, &batch);
+                    slides[i].steps = render_paths(&descriptions[i], &key, batch.root());
                     jobs.expand(i, slides[i].steps.len());
                     if let Some(step) = visible
                         && !jobs.prioritize(i, step)
@@ -296,19 +297,8 @@ impl<'a> Renderer<'a> {
         metadata: &Path,
         batch: &Batch,
     ) -> Result<Description, Error> {
-        match fs::read(metadata) {
-            Ok(data) => {
-                // Older caches contain only a list of step names.
-                if let Ok(description) = serde_json::from_slice::<Description>(&data)
-                    && description.id == slide.id
-                    && !description.steps.is_empty()
-                {
-                    return Ok(description);
-                }
-                tracing::debug!(slide = %slide.id, "ignoring invalid or outdated cached steps");
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err.into()),
+        if let Some(description) = cached_description(metadata, slide)? {
+            return Ok(description);
         }
         // deck.load executes every listed script. Give it a one-slide view
         // without mutating the caller's deck or copying large assets.
@@ -462,15 +452,173 @@ fn complete(path: &Path) -> bool {
         .is_ok_and(|m| m.is_file() && m.len() > 0)
 }
 
-fn render_paths(description: &Description, key: &Key, batch: &Batch) -> Vec<RenderedStep> {
-    let clips = batch.output(&key.file("clips", 0, "clips"));
+fn parse_description(data: &[u8], slide: &Slide) -> Option<Description> {
+    // Older caches contain only a list of step names.
+    let description: Description = serde_json::from_slice(data).ok()?;
+    (description.id == slide.id && !description.steps.is_empty()).then_some(description)
+}
+
+fn cached_description(path: &Path, slide: &Slide) -> std::io::Result<Option<Description>> {
+    if !complete(path) {
+        return Ok(None);
+    }
+    match fs::read(path) {
+        Ok(data) => Ok(parse_description(&data, slide)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+// One independently publishable cache entry. A clips job owns all its files.
+struct RenderEntry {
+    target: String,
+    files: Vec<String>,
+    cached: bool,
+}
+
+impl RenderEntry {
+    fn single(name: String, cached: bool) -> Self {
+        Self {
+            target: name.clone(),
+            files: vec![name],
+            cached,
+        }
+    }
+}
+
+fn current_entries(deck: &Deck, cache: &Path) -> scn_core::Result<Vec<RenderEntry>> {
+    let stored: BTreeSet<_> = deck.render_names().collect();
+    let shared = Key::shared(deck, "final");
+    let mut entries = Vec::new();
+    for slide in &deck.manifest().slides {
+        let key = shared.slide(deck, slide);
+        let name = key.file("steps", 0, "json");
+        let local = cached_description(&cache.join(&name), slide)?;
+        let cached = local.is_some();
+        let description = match local {
+            Some(info) => info,
+            None if stored.contains(name.as_str()) => {
+                // An unreadable stored render is a cache miss: the slide renders again.
+                let Some(info) = deck
+                    .read_render(&name)
+                    .ok()
+                    .and_then(|bytes| parse_description(&bytes, slide))
+                else {
+                    continue;
+                };
+                info
+            }
+            None => continue,
+        };
+        entries.push(RenderEntry::single(name, cached));
+
+        let steps = render_paths(&description, &key, cache);
+        // Only generated cache-relative names can reach the archive or staging.
+        let relative = |path: &Path| {
+            path.strip_prefix(cache)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned()
+        };
+        for step in &steps {
+            let frame = relative(&step.frame);
+            if step.frame_cached || stored.contains(frame.as_str()) {
+                entries.push(RenderEntry::single(frame, step.frame_cached));
+            }
+        }
+        let target = relative(steps[0].clip.parent().unwrap());
+        let files: Vec<_> = steps
+            .iter()
+            .map(|step| relative(&step.clip))
+            .chain([OPENING, SAME_START].map(|file| format!("{target}/{file}")))
+            .collect();
+        let cached = steps.iter().all(|step| step.clip_cached);
+        if cached || files.iter().all(|name| stored.contains(name.as_str())) {
+            entries.push(RenderEntry {
+                target,
+                files,
+                cached,
+            });
+        }
+    }
+    Ok(entries)
+}
+
+/// Select complete final jobs without starting a renderer or modifying the cache.
+/// Missing jobs can come from the deck itself, but only under current keys.
+pub fn render_sources(
+    deck: &Deck,
+    cache: &Path,
+) -> scn_core::Result<BTreeMap<String, RenderSource>> {
+    let mut sources = BTreeMap::new();
+    for entry in current_entries(deck, cache)? {
+        for name in entry.files {
+            let source = if entry.cached {
+                RenderSource::File(cache.join(&name))
+            } else {
+                RenderSource::Stored
+            };
+            sources.insert(name, source);
+        }
+    }
+    Ok(sources)
+}
+
+pub fn save_with_renders(deck: &Deck, cache: &Path, path: &Path) -> scn_core::Result<Vec<String>> {
+    let sources = render_sources(deck, cache)?;
+    deck.save_with_renders(path, &sources)?;
+    Ok(sources.into_keys().collect())
+}
+
+pub fn restore_renders(deck: &Deck, cache: &Path) -> scn_core::Result<Vec<String>> {
+    let mut copied = Vec::new();
+    if deck.render_names().next().is_none() {
+        return Ok(copied);
+    }
+    let batch = Batch::new(cache)?;
+    'entries: for entry in current_entries(deck, batch.root())? {
+        if entry.cached {
+            continue;
+        }
+        let target = batch.output(&entry.target);
+        let clips = entry.target.ends_with(".clips");
+        if clips {
+            fs::create_dir(batch.staged(&target))?;
+        }
+        for name in &entry.files {
+            // A damaged or empty stored render is skipped; the renderer makes it again.
+            let Ok(bytes) = deck.read_render(name) else {
+                continue 'entries;
+            };
+            if bytes.is_empty() {
+                continue 'entries;
+            }
+            fs::write(batch.staged_output(name), bytes)?;
+        }
+        if let Err(err) = batch.publish(&target) {
+            if !clips || !target.is_dir() {
+                return Err(err.into());
+            }
+            if entry.files.iter().all(|name| complete(&batch.output(name))) {
+                continue;
+            }
+            batch.replace_clips(&target)?;
+        }
+        copied.extend(entry.files);
+    }
+    Ok(copied)
+}
+
+fn render_paths(description: &Description, key: &Key, root: &Path) -> Vec<RenderedStep> {
+    let clips = root.join(key.file("clips", 0, "clips"));
     let has_opening = complete(&clips.join(OPENING)) && complete(&clips.join(SAME_START));
     description
         .steps
         .iter()
         .enumerate()
         .map(|(step, info)| {
-            let frame = batch.output(&key.file("frame", step, "png"));
+            let frame = root.join(key.file("frame", step, "png"));
             let clip = clips.join(key.file("clips", step, "mp4"));
             RenderedStep {
                 name: info.name.clone(),
@@ -609,19 +757,15 @@ mod tests {
         assert_eq!(attempts.get(), 1);
     }
 
-    #[test]
-    fn cached_final_deck_needs_no_runtime_and_serves_visible_slide_first() {
-        let home = tempfile::tempdir().unwrap();
-        let cache = home.path().join("cache");
+    fn final_deck(home: &Path) -> (Deck, PathBuf, Value) {
+        let cache = home.join("cache");
         fs::create_dir(&cache).unwrap();
         let mut deck = Deck::create("Cached");
         for id in ["first", "second"] {
-            let path = home.path().join(format!("{id}.py"));
+            let path = home.join(format!("{id}.py"));
             fs::write(&path, "class Example(Slide): pass\n").unwrap();
             deck.import_slide(path).unwrap();
         }
-        let dir = tempfile::tempdir().unwrap();
-        deck.extract(dir.path()).unwrap();
         let shared = Key::shared(&deck, "final");
         let steps = json!([{
             "name":"start", "seconds":1.5, "autoplay":true, "animated":true,
@@ -642,6 +786,137 @@ mod tests {
             fs::write(clips.join(OPENING), b"opening").unwrap();
             fs::write(clips.join(SAME_START), "true").unwrap();
         }
+        (deck, cache, steps)
+    }
+
+    #[test]
+    fn stored_jobs_are_complete_and_prefer_local_files() {
+        let home = tempfile::tempdir().unwrap();
+        let (deck, cache, _) = final_deck(home.path());
+        let slide = &deck.manifest().slides[0];
+        let key = Key::shared(&deck, "final").slide(&deck, slide);
+        let frame = key.file("frame", 0, "png");
+        let clips = key.file("clips", 0, "clips");
+        let draft = Key::shared(&deck, "draft").slide(&deck, slide);
+        fs::write(cache.join(draft.file("frame", 0, "png")), "draft").unwrap();
+        let path = home.path().join("deck.scn");
+        assert_eq!(save_with_renders(&deck, &cache, &path).unwrap().len(), 10);
+        let saved = Deck::open(&path).unwrap();
+
+        let folder = cache.join(&clips);
+        fs::remove_file(folder.join(SAME_START)).unwrap();
+        fs::write(folder.join(OPENING), "partial").unwrap();
+        fs::write(cache.join(&frame), "local").unwrap();
+        let sources = render_sources(&deck, &cache).unwrap();
+        assert_eq!(sources.len(), 7);
+        assert!(!sources.keys().any(|name| name.starts_with(&clips)));
+
+        save_with_renders(&saved, &cache, &path).unwrap();
+        let resaved = Deck::open(&path).unwrap();
+        assert_eq!(resaved.read_render(&frame).unwrap(), b"local");
+        let copied = restore_renders(&saved, &cache).unwrap();
+        assert_eq!(copied.len(), 3);
+        assert!(copied.iter().all(|name| name.starts_with(&clips)));
+        assert_eq!(fs::read(folder.join(OPENING)).unwrap(), b"opening");
+        assert_eq!(fs::read(cache.join(frame)).unwrap(), b"local");
+        assert!(restore_renders(&saved, &cache).unwrap().is_empty());
+    }
+
+    #[test]
+    fn edited_slide_is_neither_restored_nor_saved_again() {
+        let home = tempfile::tempdir().unwrap();
+        let (deck, cache, _) = final_deck(home.path());
+        let path = home.path().join("deck.scn");
+        save_with_renders(&deck, &cache, &path).unwrap();
+        let mut edited = Deck::open(&path).unwrap();
+        let source = home.path().join("first.py");
+        fs::write(&source, "class Example(Slide): pass\n# changed").unwrap();
+        edited.import_slide(source).unwrap();
+
+        let empty = home.path().join("empty");
+        let kept = save_with_renders(&edited, &empty, &path).unwrap();
+        assert!(!empty.exists());
+        assert_eq!(kept.len(), 5);
+        let second = Key::shared(&deck, "final").slide(&deck, &deck.manifest().slides[1]);
+        assert!(kept.contains(&second.file("frame", 0, "png")));
+        let mut copied = restore_renders(&edited, &empty).unwrap();
+        copied.sort();
+        assert_eq!(copied, kept);
+        for name in kept {
+            assert_eq!(
+                fs::read(empty.join(&name)).unwrap(),
+                edited.read_render(&name).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn damaged_stored_render_is_a_cache_miss() {
+        let home = tempfile::tempdir().unwrap();
+        let (deck, cache, _) = final_deck(home.path());
+        let path = home.path().join("deck.scn");
+        save_with_renders(&deck, &cache, &path).unwrap();
+        let slide = &deck.manifest().slides[0];
+        let key = Key::shared(&deck, "final").slide(&deck, slide);
+        let clips = key.file("clips", 0, "clips");
+        let opening = format!("renders/{clips}/{OPENING}");
+
+        // A wrong CRC in both headers: the deck opens, but reading that render fails.
+        let mut bytes = fs::read(&path).unwrap();
+        let (local, central) = {
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+            let file = zip.by_name(&opening).unwrap();
+            (
+                file.header_start() as usize,
+                file.central_header_start() as usize,
+            )
+        };
+        let crc = 0x12345678_u32.to_le_bytes();
+        bytes[local + 14..local + 18].copy_from_slice(&crc);
+        bytes[central + 16..central + 20].copy_from_slice(&crc);
+        fs::write(&path, bytes).unwrap();
+        let damaged = Deck::open(&path).unwrap();
+        assert!(damaged.read_render(&opening[8..]).is_err());
+
+        let empty = home.path().join("empty");
+        let copied = restore_renders(&damaged, &empty).unwrap();
+        assert!(!copied.is_empty());
+        assert!(!copied.iter().any(|name| name.starts_with(&clips)));
+        assert!(!empty.join(&clips).exists());
+        assert!(render_sources(&damaged, &empty).is_ok());
+    }
+
+    #[test]
+    fn stored_final_deck_renders_from_an_empty_home_without_python() {
+        let home = tempfile::tempdir().unwrap();
+        let (deck, cache, _) = final_deck(home.path());
+        let path = home.path().join("deck.scn");
+        let names = save_with_renders(&deck, &cache, &path).unwrap();
+        let deck = Deck::open(path).unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let cache = other.path().join("cache");
+        let mut copied = restore_renders(&deck, &cache).unwrap();
+        copied.sort();
+        assert_eq!(copied, names);
+        let dir = tempfile::tempdir().unwrap();
+        deck.extract(dir.path()).unwrap();
+        let options = Options {
+            quality: Quality::Final,
+            ..Options::default()
+        };
+        Renderer::new(other.path(), cache, Duration::ZERO)
+            .on_installing(|| panic!("unexpected runtime setup"))
+            .render(&deck, dir.path(), options)
+            .unwrap();
+        assert!(!other.path().join("runtime").exists());
+    }
+
+    #[test]
+    fn cached_final_deck_needs_no_runtime_and_serves_visible_slide_first() {
+        let home = tempfile::tempdir().unwrap();
+        let (deck, cache, steps) = final_deck(home.path());
+        let dir = tempfile::tempdir().unwrap();
+        deck.extract(dir.path()).unwrap();
         let options = Options {
             quality: Quality::Final,
             visible: Some(("second", 0)),

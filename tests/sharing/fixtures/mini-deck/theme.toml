@@ -1,0 +1,7 @@
+[colors]
+BG = "#FFFFFF"
+INK = "#14213D"
+GREEN = "#2E9E5B"
+
+[fonts]
+BODY = "Avenir Next"

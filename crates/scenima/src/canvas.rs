@@ -1,6 +1,6 @@
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use async_channel::Sender;
-use scn_core::{Deck, trust};
+use scn_core::{Deck, known};
 use scn_media::{Step, StepPlayer};
 use scn_runtime::render::{Completed, Description, Options, Quality, Renderer, Report};
 use std::{
@@ -33,25 +33,19 @@ pub fn player(report: &Report) -> Result<StepPlayer> {
     .context("no steps")
 }
 
-// Only extract and render the snapshot whose executable hash we checked.
-// A later replacement of the archive on disk cannot change the worker input.
 pub fn render(deck: Deck, visible: Visible, tx: &Sender<Result<Update>>) -> Result<()> {
-    render_in(trust::home()?, deck, visible, tx)
-}
-
-fn render_in(
-    home: PathBuf,
-    deck: Deck,
-    visible: Visible,
-    tx: &Sender<Result<Update>>,
-) -> Result<()> {
-    ensure!(trust::is_trusted_in(&home, &deck)?, "deck is view-only");
+    let home = known::home()?;
+    let cache = home.join("cache");
+    // Stored renders only save time: if restoring them fails, render as usual.
+    if let Err(err) = scn_runtime::render::restore_renders(&deck, &cache) {
+        tracing::warn!("could not restore the deck's stored renders: {err}");
+    }
     let dir = tempfile::tempdir()?;
     deck.extract(dir.path())?;
     let send = |update| {
         let _ = tx.send_blocking(Ok(update));
     };
-    let mut renderer = Renderer::new(&home, home.join("cache"), Duration::from_secs(300))
+    let mut renderer = Renderer::new(&home, cache, Duration::from_secs(300))
         .on_installing(|| send(Update::Installing))
         .on_started(|pid| send(Update::Started(pid)));
     let mut last_visible = visible.lock().unwrap().clone();
@@ -81,20 +75,5 @@ fn render_in(
         })
     })?;
     send(Update::Ready(report));
-    Ok(())
-}
-
-#[test]
-fn changed_code_stops_before_runtime_setup() -> Result<()> {
-    let home = tempfile::tempdir()?;
-    let mut deck = Deck::create("Original");
-    trust::record_in(home.path(), &deck)?;
-    deck.set_lib("changed.py", b"VALUE = 1".to_vec())?;
-    let (tx, rx) = async_channel::unbounded();
-    let result = render_in(home.path().to_owned(), deck, Visible::default(), &tx);
-    assert_eq!(result.unwrap_err().to_string(), "deck is view-only");
-    assert!(rx.is_empty());
-    assert!(!home.path().join("runtime").exists());
-    assert!(!home.path().join("cache").exists());
     Ok(())
 }

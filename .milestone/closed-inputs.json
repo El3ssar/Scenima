@@ -1,0 +1,86 @@
+{
+  "app": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "back": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "cached": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "ci": [],
+  "clippy": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "cold": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "export": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "fmt": [],
+  "fonts": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "format": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "language": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "linear": [],
+  "negative": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "notice": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "player": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "render": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "runtime": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "stored": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "test": [
+    "/opt/homebrew/bin/uv",
+    "/opt/homebrew/bin/ffmpeg",
+    "/opt/homebrew/bin/ffprobe"
+  ],
+  "tree": []
+}
