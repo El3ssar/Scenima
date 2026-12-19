@@ -134,8 +134,17 @@ for k in keys:
     p.press("next")
     p.press("wait")
     want_states.append(tuple(p.state().values()))
-if [s[:2] for s in shown][-1:] != [s[:2] for s in want_states][-1:]:
-    fail(f"another Mac: presenting showed {shown}, the presenting rules end on {want_states[-1]}")
+def steps_of(states):
+    """The (slide, step) pairs in order, one per run of consecutive states of the same step."""
+    groups = []
+    for state in states:
+        if not groups or groups[-1] != tuple(state[:2]):
+            groups.append(tuple(state[:2]))
+    return groups
+
+
+if steps_of(shown) != steps_of(want_states):
+    fail(f"another Mac: presenting showed steps {steps_of(shown)}, the presenting rules give {steps_of(want_states)}")
 png = pathlib.Path(next(e for e in events if e["event"] == "frame_shown").get("png") or "")
 if not png.is_file() or common.image(png).shape[:2] != (1080, 1920):
     fail(f"another Mac: frame_shown png {png} is not a 1920x1080 picture")

@@ -41,7 +41,10 @@ pub fn export_html(source: &Path, output: &Path, home: &Path) -> Result<Report, 
     }
 
     let cache = home.join("cache");
-    scn_runtime::render::restore_renders(&deck, &cache)?;
+    // Stored renders only save time: if restoring them fails, render as usual.
+    if let Err(err) = scn_runtime::render::restore_renders(&deck, &cache) {
+        tracing::warn!("could not restore the deck's stored renders: {err}");
+    }
     let dir = tempfile::tempdir()?;
     deck.extract(dir.path())?;
     let options = Options {

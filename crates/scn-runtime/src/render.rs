@@ -498,7 +498,12 @@ fn current_entries(deck: &Deck, cache: &Path) -> scn_core::Result<Vec<RenderEntr
         let description = match local {
             Some(info) => info,
             None if stored.contains(name.as_str()) => {
-                let Some(info) = parse_description(&deck.read_render(&name)?, slide) else {
+                // An unreadable stored render is a cache miss: the slide renders again.
+                let Some(info) = deck
+                    .read_render(&name)
+                    .ok()
+                    .and_then(|bytes| parse_description(&bytes, slide))
+                else {
                     continue;
                 };
                 info
@@ -582,7 +587,10 @@ pub fn restore_renders(deck: &Deck, cache: &Path) -> scn_core::Result<Vec<String
             fs::create_dir(batch.staged(&target))?;
         }
         for name in &entry.files {
-            let bytes = deck.read_render(name)?;
+            // A damaged or empty stored render is skipped; the renderer makes it again.
+            let Ok(bytes) = deck.read_render(name) else {
+                continue 'entries;
+            };
             if bytes.is_empty() {
                 continue 'entries;
             }
@@ -840,6 +848,42 @@ mod tests {
                 edited.read_render(&name).unwrap()
             );
         }
+    }
+
+    #[test]
+    fn damaged_stored_render_is_a_cache_miss() {
+        let home = tempfile::tempdir().unwrap();
+        let (deck, cache, _) = final_deck(home.path());
+        let path = home.path().join("deck.scn");
+        save_with_renders(&deck, &cache, &path).unwrap();
+        let slide = &deck.manifest().slides[0];
+        let key = Key::shared(&deck, "final").slide(&deck, slide);
+        let clips = key.file("clips", 0, "clips");
+        let opening = format!("renders/{clips}/{OPENING}");
+
+        // A wrong CRC in both headers: the deck opens, but reading that render fails.
+        let mut bytes = fs::read(&path).unwrap();
+        let (local, central) = {
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+            let file = zip.by_name(&opening).unwrap();
+            (
+                file.header_start() as usize,
+                file.central_header_start() as usize,
+            )
+        };
+        let crc = 0x12345678_u32.to_le_bytes();
+        bytes[local + 14..local + 18].copy_from_slice(&crc);
+        bytes[central + 16..central + 20].copy_from_slice(&crc);
+        fs::write(&path, bytes).unwrap();
+        let damaged = Deck::open(&path).unwrap();
+        assert!(damaged.read_render(&opening[8..]).is_err());
+
+        let empty = home.path().join("empty");
+        let copied = restore_renders(&damaged, &empty).unwrap();
+        assert!(!copied.is_empty());
+        assert!(!copied.iter().any(|name| name.starts_with(&clips)));
+        assert!(!empty.join(&clips).exists());
+        assert!(render_sources(&damaged, &empty).is_ok());
     }
 
     #[test]

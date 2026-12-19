@@ -4918,6 +4918,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]
@@ -4955,6 +4956,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tracing",
+ "zip",
 ]
 
 [[package]]
